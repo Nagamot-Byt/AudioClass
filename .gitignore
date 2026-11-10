@@ -1,6 +1,10 @@
 # ── Binarios y builds (pesados, no versionar) ──
 *.exe
 *.zip
+*.tar.gz
+*.tar.xz
+*.AppImage
+*.dmg
 *.pt
 dist/
 build/
