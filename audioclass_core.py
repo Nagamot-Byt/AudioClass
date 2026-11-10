@@ -72,9 +72,101 @@ def _free_ram_mb() -> float | None:
     return None
 
 
+def _total_ram_mb() -> float | None:
+    """RAM total en MB usando SOLO la stdlib (None si no se puede medir)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class _MS(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            ms = _MS()
+            ms.dwLength = ctypes.sizeof(_MS)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+                return int(ms.ullTotalPhys // (1024 * 1024))
+        elif sys.platform == "darwin":
+            import subprocess
+
+            out = subprocess.check_output(["sysctl", "-n", "hw.memsize"], stderr=subprocess.DEVNULL, timeout=5)
+            return int(out.strip()) // (1024 * 1024)
+        elif os.path.exists("/proc/meminfo"):
+            with open("/proc/meminfo") as f:
+                for line in f:
+                    if line.startswith("MemTotal:"):
+                        return int(line.split()[1]) // 1024
+    except Exception:
+        pass
+    return None
+
+
+def recommend_transcription_engine() -> dict:
+    """Evalúa el hardware disponible (RAM y CPU) y la presencia de modelos
+    locales para recomendar la configuración óptima de transcripción."""
+    total_ram = _total_ram_mb()
+    free_ram = _free_ram_mb()
+
+    # Comprobar si Parakeet está descargado / disponible localmente
+    has_parakeet = False
+    try:
+        from services.model_manager import get_default_model_manager
+
+        has_parakeet = get_default_model_manager().is_model_available("parakeet", "parakeet-tdt-0.6b-v3")
+    except Exception:
+        try:
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            pk_dir = os.path.join(base_dir, "models_parakeet", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
+            has_parakeet = os.path.isdir(pk_dir) and any(f.endswith(".onnx") for f in os.listdir(pk_dir))
+        except Exception:
+            has_parakeet = False
+
+    is_high_end = (total_ram is not None and total_ram >= 7500) or (free_ram is not None and free_ram >= 3000)
+
+    if is_high_end and has_parakeet:
+        ram_str = f"{total_ram / 1024:.1f} GB RAM" if total_ram else "RAM amplia"
+        return {
+            "engine": "parakeet",
+            "model": "parakeet-tdt-0.6b-v3",
+            "title": "NVIDIA Parakeet TDT 0.6B (Sherpa-ONNX)",
+            "reason": f"Hardware potente detectado ({ram_str}) con Parakeet disponible: 10x tiempo real y máxima precisión.",
+            "ram_total_mb": total_ram,
+            "ram_free_mb": free_ram,
+        }
+    elif total_ram is not None and total_ram < 4000:
+        return {
+            "engine": "local",
+            "model": "tiny",
+            "title": "Whisper Tiny",
+            "reason": f"Memoria contenida detectada ({total_ram / 1024:.1f} GB RAM): Whisper Tiny minimiza el consumo de RAM.",
+            "ram_total_mb": total_ram,
+            "ram_free_mb": free_ram,
+        }
+    else:
+        ram_str = f"{total_ram / 1024:.1f} GB RAM" if total_ram else "RAM estándar"
+        note = " (Parakeet INT8 disponible si buscas 10x de velocidad)" if has_parakeet else ""
+        return {
+            "engine": "local",
+            "model": "base",
+            "title": "Whisper Base",
+            "reason": f"Configuración balanceada ({ram_str}): Whisper Base ofrece alta compatibilidad y precisión sólida.{note}",
+            "ram_total_mb": total_ram,
+            "ram_free_mb": free_ram,
+        }
+
+
 # ─── CONSTANTES DE AUDIO (fuente unica; v91 tambien las define identicas) ────
 APP_NAME = "AudioClass"
-APP_VER = "9.1 Académica"
+APP_VER = "9.2 Académica"
 SAMPLE_RATE = 16000
 CHANNELS = 1
 DTYPE = np.float32
@@ -1076,9 +1168,21 @@ class LocalWhisperEngine(TranscriptionBackend):
                     "without_timestamps": not timestamps,
                 }
                 if getattr(self, "vad_filter", True):
-                    transcribe_kwargs["vad_filter"] = True
-                    transcribe_kwargs["vad_parameters"] = dict(min_silence_duration_ms=500, threshold=0.5)
-                segs, _info = mdl.transcribe(chunk, **transcribe_kwargs)
+                    try:
+                        import onnxruntime  # noqa: F401
+                        transcribe_kwargs["vad_filter"] = True
+                        transcribe_kwargs["vad_parameters"] = dict(min_silence_duration_ms=500, threshold=0.5)
+                    except Exception:
+                        transcribe_kwargs["vad_filter"] = False
+                try:
+                    segs, _info = mdl.transcribe(chunk, **transcribe_kwargs)
+                except Exception:
+                    if transcribe_kwargs.get("vad_filter"):
+                        transcribe_kwargs.pop("vad_filter", None)
+                        transcribe_kwargs.pop("vad_parameters", None)
+                        segs, _info = mdl.transcribe(chunk, **transcribe_kwargs)
+                    else:
+                        raise
                 seg_list = [{"start": float(s.start), "end": float(s.end), "text": s.text.strip()} for s in segs]
                 return {
                     "text": " ".join(s["text"] for s in seg_list if s["text"]),
@@ -2302,6 +2406,49 @@ class OllamaAdaptationEngine(GeminiAdaptationEngine):
             return False, f"Error al conectar con Ollama: {e}"
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# MOTORES DE ADAPTACIÓN: DEEPSEEK Y GROQ (API OpenAI-Compatible)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+class DeepSeekAdaptationEngine(OpenAIAdaptationEngine):
+    """Adapta transcripciones usando DeepSeek (deepseek-chat / deepseek-reasoner)."""
+
+    PROVIDER = "DeepSeek"
+    DEEPSEEK_MODELS = {
+        "chat": "deepseek-chat",
+        "reasoner": "deepseek-reasoner",
+        "v3": "deepseek-chat",
+        "r1": "deepseek-reasoner",
+    }
+
+    def __init__(self, api_key="", model="chat"):
+        super().__init__(api_key=api_key, model=model)
+        self.base_url = "https://api.deepseek.com"
+
+    def _model_name(self):
+        return self.DEEPSEEK_MODELS.get(self.model, self.model or "deepseek-chat")
+
+
+class GroqAdaptationEngine(OpenAIAdaptationEngine):
+    """Adapta transcripciones usando Groq (Llama 3 / Mixtral de ultra baja latencia)."""
+
+    PROVIDER = "Groq"
+    GROQ_MODELS = {
+        "llama3": "llama-3.3-70b-versatile",
+        "llama-70b": "llama-3.3-70b-versatile",
+        "llama-8b": "llama-3.1-8b-instant",
+        "mixtral": "mixtral-8x7b-32768",
+    }
+
+    def __init__(self, api_key="", model="llama3"):
+        super().__init__(api_key=api_key, model=model)
+        self.base_url = "https://api.groq.com/openai/v1"
+
+    def _model_name(self):
+        return self.GROQ_MODELS.get(self.model, self.model or "llama-3.3-70b-versatile")
+
+
 def build_adaptation_engine(
     provider="gemini",
     gemini_api_key="",
@@ -2310,13 +2457,22 @@ def build_adaptation_engine(
     openai_model="mini",
     ollama_url="http://localhost:11434",
     ollama_model="qwen2.5",
+    deepseek_api_key="",
+    deepseek_model="chat",
+    groq_api_key="",
+    groq_model="llama3",
 ):
     """Devuelve el motor de adaptacion segun el proveedor elegido por el usuario."""
     if provider == "openai":
         return OpenAIAdaptationEngine(openai_api_key, openai_model)
     elif provider == "ollama":
         return OllamaAdaptationEngine(ollama_url, ollama_model)
+    elif provider == "deepseek":
+        return DeepSeekAdaptationEngine(deepseek_api_key, deepseek_model)
+    elif provider == "groq":
+        return GroqAdaptationEngine(groq_api_key, groq_model)
     return GeminiAdaptationEngine(gemini_api_key, gemini_model)
+
 
 
 # EXPORTACIÓN A GOOGLE DOCS (OAUTH 2.0)

@@ -82,6 +82,34 @@ class TestI18nSystem(unittest.TestCase):
         translated = i18n.t("non_existent_key", default="Default Value")
         self.assertEqual(translated, "Default Value")
 
+    def test_model_manager_i18n_keys(self):
+        i18n.load_locales()
+        i18n.set_language("es")
+        self.assertIn("Descargando", i18n.t("model_downloading", model="parakeet"))
+        self.assertEqual(i18n.t("clean_cache_btn"), "Limpiar caché de modelos")
+        self.assertEqual(i18n.t("engine_parakeet"), "NVIDIA Parakeet TDT (0.6B INT8)")
+
+        i18n.set_language("en")
+        self.assertIn("Downloading", i18n.t("model_downloading", model="parakeet"))
+        self.assertEqual(i18n.t("clean_cache_btn"), "Clean model cache")
+        self.assertEqual(i18n.t("engine_parakeet"), "NVIDIA Parakeet TDT (0.6B INT8)")
+
+    def test_recommend_transcription_engine(self):
+        from audioclass_core import recommend_transcription_engine, _total_ram_mb, _free_ram_mb
+
+        rec = recommend_transcription_engine()
+        self.assertIn("engine", rec)
+        self.assertIn(rec["engine"], ("parakeet", "local"))
+        self.assertIn("reason", rec)
+        self.assertIn("title", rec)
+        total_ram = _total_ram_mb()
+        if total_ram is not None:
+            self.assertGreater(total_ram, 0)
+        free_ram = _free_ram_mb()
+        if free_ram is not None:
+            self.assertGreater(free_ram, 0)
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -61,6 +61,7 @@ SUITE = [
     # Motor y exportación (voz real + modelos)
     ("test_parallel_transcribe", r"ALL_OK"),
     ("test_export_docx_pdf", r"EXPORT_OK"),
+    ("test_academic_exports", r"ACADEMIC_EXPORTS_OK"),
     ("test_e2e_ui", r"E2E_UI_OK"),
     ("test_stress_transcripcion", r"STRESS_ALL_OK"),
     ("test_mejoras_v10", r"MEJORAS_V10_OK"),

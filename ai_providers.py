@@ -262,6 +262,21 @@ def create_default_registry() -> ProviderRegistry:
 
         return OpenAIAdaptationEngine(**kwargs)
 
+    def _lazy_deepseek(**kwargs):
+        from audioclass_core import DeepSeekAdaptationEngine
+
+        return DeepSeekAdaptationEngine(**kwargs)
+
+    def _lazy_groq(**kwargs):
+        from audioclass_core import GroqAdaptationEngine
+
+        return GroqAdaptationEngine(**kwargs)
+
+    def _lazy_ollama(**kwargs):
+        from audioclass_core import OllamaAdaptationEngine
+
+        return OllamaAdaptationEngine(**kwargs)
+
     registry.register_adaptation(
         "gemini",
         AdaptationProvider(
@@ -286,6 +301,45 @@ def create_default_registry() -> ProviderRegistry:
             config_key_model="openai_model",
             models={"mini": "gpt-4o-mini", "gpt4o": "gpt-4o"},
             engine_class=_lazy_openai,
+        ),
+    )
+    registry.register_adaptation(
+        "deepseek",
+        AdaptationProvider(
+            name="DeepSeek (V3/R1)",
+            key="deepseek",
+            requires_key=True,
+            description="Analisis economico con DeepSeek V3 o razonamiento R1.",
+            config_key_api="deepseek_api_key",
+            config_key_model="deepseek_model",
+            models={"chat": "deepseek-chat", "reasoner": "deepseek-reasoner"},
+            engine_class=_lazy_deepseek,
+        ),
+    )
+    registry.register_adaptation(
+        "groq",
+        AdaptationProvider(
+            name="Groq (Llama 3 Ultrarrápido)",
+            key="groq",
+            requires_key=True,
+            description="Inferencia con chips LPU a velocidad extrema (Llama 3.3 70B).",
+            config_key_api="groq_api_key",
+            config_key_model="groq_model",
+            models={"llama3": "llama-3.3-70b-versatile", "mixtral": "mixtral-8x7b-32768"},
+            engine_class=_lazy_groq,
+        ),
+    )
+    registry.register_adaptation(
+        "ollama",
+        AdaptationProvider(
+            name="Ollama (IA Local)",
+            key="ollama",
+            requires_key=False,
+            description="Analisis 100% offline con modelos locales (Ollama/LM Studio).",
+            config_key_api="",
+            config_key_model="ollama_model",
+            models={"qwen": "qwen2.5", "llama3": "llama3.2"},
+            engine_class=_lazy_ollama,
         ),
     )
 

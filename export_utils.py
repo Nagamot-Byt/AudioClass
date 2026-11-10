@@ -351,3 +351,159 @@ def parse_adapt_sections(text: str) -> list[tuple[str, str]]:
         body = "\n".join(filter(None, [inline] + body_lines)).strip()
         sections.append((label, body))
     return sections
+
+
+# ── Exportacion Markdown y Anki ───────────────────────────────────────────
+
+
+def export_markdown(
+    transcription_text: str,
+    segments: list[dict] | None = None,
+    adapt_text: str | None = None,
+    metadata: dict | None = None,
+) -> str:
+    """Genera apuntes de clase en formato Markdown enriquecido (.md).
+
+    Compatible con Obsidian, Notion, Logseq y editores Markdown estándar.
+    Incluye metadatos YAML frontmatter, badges de revisión por IA,
+    bloques callout y la transcripción completa (con timestamps si están presentes).
+
+    Args:
+        transcription_text: Texto plano de la transcripción.
+        segments: Lista opcional de segmentos con 'start', 'end' y 'text'.
+        adapt_text: Texto opcional del análisis académico profundo.
+        metadata: Diccionario opcional con metadatos ('title', 'date', 'model', etc.).
+
+    Returns:
+        Cadena con el contenido completo en Markdown.
+    """
+    from datetime import datetime
+
+    meta = metadata or {}
+    title = meta.get("title", "Apuntes de Clase")
+    date_str = meta.get("date", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    model = meta.get("model", "Whisper")
+    app_ver = meta.get("app_ver", "9.2")
+
+    lines = [
+        "---",
+        f'title: "{title}"',
+        f"date: {date_str}",
+        f'model: "{model}"',
+        f'generator: "AudioClass v{app_ver}"',
+        "tags:",
+        "  - audioclass",
+        "  - transcripcion",
+        "  - clase",
+        "  - apuntes",
+        "---",
+        "",
+        f"# 🎓 {title}",
+        "",
+        "> [!NOTE]",
+        "> **Transcripción generada automáticamente con AudioClass**",
+        f"> - **Fecha**: {date_str}",
+        f"> - **Motor de Transcripción**: {model}",
+        "> - *Aviso*: Transcripción automática asistida por IA — verificar conceptos clave con apuntes propios.",
+        "",
+    ]
+
+    # Incluir análisis académico si está disponible
+    if adapt_text and adapt_text.strip():
+        lines.append("---")
+        lines.append("")
+        lines.append("## 🧠 Análisis Académico y Estructura Conceptual")
+        lines.append("")
+        sections = parse_adapt_sections(adapt_text)
+        for sec_name, sec_body in sections:
+            lines.append(f"### 📌 {sec_name}")
+            lines.append("")
+            for p in sec_body.split("\n"):
+                p_clean = p.strip()
+                if p_clean:
+                    lines.append(p_clean)
+            lines.append("")
+
+    # Incluir transcripción
+    lines.append("---")
+    lines.append("")
+    lines.append("## 🎙️ Transcripción Completa")
+    lines.append("")
+
+    if segments:
+        for seg in segments:
+            st = fmt_timestamp(seg.get("start", 0))
+            txt = seg.get("text", "").strip()
+            if txt:
+                lines.append(f"- **`[{st}]`** {txt}")
+    else:
+        for ln in transcription_text.split("\n"):
+            ln_s = ln.strip()
+            if ln_s:
+                if ln_s.startswith("[") and "]" in ln_s[:15]:
+                    lines.append(f"- {ln_s}")
+                else:
+                    lines.append(ln_s)
+                    lines.append("")
+
+    lines.append("")
+    return "\n".join(lines)
+
+
+def export_anki_flashcards(
+    adapt_text: str,
+    transcription_text: str | None = None,
+    deck_tag: str = "AudioClass::Clase",
+) -> str:
+    """Genera tarjetas de estudio para Anki en formato TSV (Tab-Separated Values).
+
+    Permite importar directamente en Anki sin librerías externas complejas.
+    Estructura columnas: Anverso (Pregunta/Concepto) \\t Reverso (Respuesta/Explicación) \\t Tags.
+
+    Args:
+        adapt_text: Texto del análisis académico con secciones de estudio.
+        transcription_text: Transcripción de respaldo para extraer conceptos si no hay adapt.
+        deck_tag: Etiqueta para organizar el mazo en Anki.
+
+    Returns:
+        Cadena con el archivo TSV listo para importar en Anki.
+    """
+    cards: list[tuple[str, str]] = []
+
+    if adapt_text and adapt_text.strip():
+        sections = parse_adapt_sections(adapt_text)
+        for sec_name, sec_body in sections:
+            paragraphs = [p.strip() for p in sec_body.split("\n") if p.strip()]
+            if len(paragraphs) == 1:
+                cards.append((f"¿Qué aborda la sección '{sec_name}'?", paragraphs[0]))
+            else:
+                for idx, p in enumerate(paragraphs, 1):
+                    if p.startswith("¿") or p.endswith("?"):
+                        if idx < len(paragraphs):
+                            cards.append((p, paragraphs[idx]))
+                    elif ":" in p and len(p.split(":", 1)[0]) < 60:
+                        term, defn = p.split(":", 1)
+                        cards.append((term.strip(" *#-•"), defn.strip()))
+                    else:
+                        cards.append((f"{sec_name} (Concepto {idx})", p.strip(" *#-•")))
+
+    # Si aún no tenemos tarjetas o adapt_text estaba vacío, extraer de transcripción
+    if not cards and transcription_text and transcription_text.strip():
+        paragraphs = [p.strip() for p in transcription_text.split("\n") if len(p.strip()) > 30]
+        for idx, p in enumerate(paragraphs[:10], 1):
+            cards.append((f"Idea Principal de la Clase #{idx}", p))
+
+    # Formatear a TSV de Anki con cabecera estándar
+    output_lines = [
+        "#separator:tab",
+        "#html:false",
+        "#tags column:3",
+    ]
+    for front, back in cards:
+        f_clean = front.replace("\t", " ").replace("\n", " ").strip()
+        b_clean = back.replace("\t", " ").replace("\n", " ").strip()
+        if f_clean and b_clean:
+            output_lines.append(f"{f_clean}\t{b_clean}\t{deck_tag}")
+
+    return "\n".join(output_lines) + "\n"
+

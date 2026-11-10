@@ -37,11 +37,19 @@ def _assets():
         if os.path.isdir(d) and os.path.exists(os.path.join(d, "model.bin")):
             for f in os.listdir(d):
                 datas.append((os.path.join(d, f), os.path.join("models_ct2", name)))
-    # Archivos de localizacion i18n (es/en)
-    for f in ("es.json", "en.json"):
-        src = os.path.join("locales", f)
-        if os.path.exists(src):
-            datas.append((src, "locales"))
+    # Archivos de localizacion i18n (es, en, pt)
+    loc_dir = "locales"
+    if os.path.isdir(loc_dir):
+        for f in os.listdir(loc_dir):
+            if f.endswith(".json"):
+                datas.append((os.path.join(loc_dir, f), "locales"))
+    # Modelo Parakeet TDT INT8 (si esta disponible localmente)
+    pk_dir = "models_parakeet"
+    if os.path.isdir(pk_dir):
+        for root, _, files in os.walk(pk_dir):
+            rel_dir = os.path.relpath(root, ".")
+            for f in files:
+                datas.append((os.path.join(root, f), rel_dir))
     # Datos internos de whisper (mel_filters.npz, gpt2.tiktoken,
     # multilingual.tiktoken) — sin ellos falla la transcripcion en el exe:
     #   FileNotFoundError: whisper/assets/mel_filters.npz
@@ -137,6 +145,7 @@ a = Analysis(
         'cffi',
         'services',
         'services.transcription_service',
+        'services.model_manager',
         'services.mic_service',
         'services.recording_service',
         'services.update_service',

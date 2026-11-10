@@ -111,7 +111,7 @@ def build_sidebar(app: App):
     sb.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(15, 8), pady=8 if getattr(app, "_compact", False) else 15)
     sb.grid_propagate(False)
 
-    app._lbl(sb, " Historial de Clases", font=(app.FH, 16, "bold"), text_color=C["text"]).pack(
+    app._lbl(sb, "📚 Biblioteca de Clases", font=(app.FH, 16, "bold"), text_color=C["text"]).pack(
         pady=(18, 12), padx=15, anchor="w"
     )
 
@@ -188,9 +188,9 @@ def build_header(app: App, parent):
 
     # Marca
     brand = app._frame(hd, fg_color="transparent")
-    brand.grid(row=0, column=0, sticky="w", padx=(18, 8), pady=(1, 0))
-    app._lbl(brand, "AC", font=(app.FH, 24), text_color=C["head_text"], theme_key="head_text").pack(
-        side="left", padx=(0, 12)
+    brand.grid(row=0, column=0, sticky="w", padx=(18, 8), pady=(4, 2))
+    app._lbl(brand, "✦ AC", font=(app.FH, 22, "bold"), text_color=C["head_text"], theme_key="head_text").pack(
+        side="left", padx=(0, 14)
     )
     btb = app._frame(brand, fg_color="transparent")
     btb.pack(side="left")
@@ -203,7 +203,7 @@ def build_header(app: App, parent):
     ).pack(anchor="w")
     app._lbl(
         btb,
-        "Grabacion y transcripcion academica con IA",
+        "Tu asistente inteligente de audio y transcripción para clases",
         font=(app.FB, 11),
         text_color=C["head_text"],
         theme_key="head_text",
@@ -212,10 +212,10 @@ def build_header(app: App, parent):
     # Lado derecho del header
     hdr = app._frame(hd, fg_color="transparent")
     hdr.grid(row=0, column=1, sticky="e", padx=(8, 16), pady=(8, 2))
-    app.lconn = app._lbl(hdr, "Motor local", font=(app.FB, 11), text_color=C["head_text"], theme_key="head_text")
+    app.lconn = app._lbl(hdr, "● Motor local", font=(app.FB, 11, "bold"), text_color=C["head_text"], theme_key="head_text")
     app.lconn.pack(side="left", padx=(0, 12))
     app.btheme_hd = app._btn(
-        hdr, "Tema", app._theme, width=44, height=34, font=(app.FB, 14), fg_color=C["card"], hover_color=C["border"]
+        hdr, "🌓 Tema", app._theme, width=64, height=32, font=(app.FB, 11), fg_color=C["card"], hover_color=C["border"]
     )
     app.btheme_hd.pack(side="left")
 
@@ -350,62 +350,94 @@ def build_easy_mode(app: App, parent):
 
 
 def build_controls(app: App, parent):
-    """Construye la fila de controles principales: REC, Detener, Transcribir, PDF, DOCX."""
+    """Construye la fila de controles principales: REC Hero, Transcribir, Exportaciones y VU."""
     ct = app._frame(parent, fg_color=C["card"])
     ct.grid(row=2, column=0, sticky="ew", padx=22, pady=10)
 
+    # Cápsula Hero de Grabación (protagonista moderno con microcopy y cronómetro)
     app.brec = app._btn(
         ct,
-        "REC",
+        "● REC",
         app._togglerec,
-        width=64,
-        height=64,
-        corner_radius=32,
-        font=(app.FB, 26),
+        width=88,
+        height=46,
+        corner_radius=23,
+        font=(app.FB, 14, "bold"),
         fg_color=C["mic"],
         hover_color=C["err"],
         no_theme=True,
     )
-    app.brec.pack(side="left", padx=(18, 12), pady=10)
+    app.brec.pack(side="left", padx=(16, 6), pady=10)
 
     app.bstop = app._btn(
         ct,
-        "Detener",
+        "■ Detener",
         app._stoprec,
-        width=150,
-        height=52,
-        font=(app.FB, 14, "bold"),
+        width=118,
+        height=46,
+        corner_radius=23,
+        font=(app.FB, 13, "bold"),
         fg_color=C["err"],
         hover_color=C["err"],
     )
-    app.bstop.pack(side="left", padx=(0, 12), pady=10)
+    app.bstop.pack(side="left", padx=(16, 6), pady=10)
     app.bstop.pack_forget()
 
-    app.btr = app._btn(ct, "Transcribir", lambda: app._starttrans(False), width=150, height=42, state="disabled")
-    app.btr.pack(side="left", padx=(0, 8), pady=10)
-    app.bts = app._btn(ct, "Con tiempos", lambda: app._starttrans(True), width=130, height=42, state="disabled")
+    # Cronómetro digital destacado de la cápsula
+    app.lrec_timer = app._lbl(
+        ct,
+        "00:00",
+        font=(app.FM, 13, "bold"),
+        text_color=C["text"],
+    )
+    app.lrec_timer.pack(side="left", padx=(4, 20), pady=10)
+
+    # Acciones principales de transcripción
+    app.btr = app._btn(ct, "⚡ Transcribir", lambda: app._starttrans(False), width=130, height=40, state="disabled")
+    app.btr.pack(side="left", padx=(0, 5), pady=10)
+    app.bts = app._btn(ct, "⏱ Con tiempos", lambda: app._starttrans(True), width=125, height=40, state="disabled")
     app.bts.pack(side="left", padx=(0, 8), pady=10)
-    app.bpdf = app._btn(ct, "Guardar PDF", app._pdf, width=130, height=42, state="disabled")
-    app.bpdf.pack(side="left", padx=(0, 8), pady=10)
-    app.bdocx = app._btn(ct, "Guardar DOCX", app._export_docx, width=140, height=42, state="disabled")
-    app.bdocx.pack(side="left", padx=(0, 8), pady=10)
+
+    # Exportaciones académicas
+    app.bpdf = app._btn(ct, "📄 PDF", app._pdf, width=90, height=40, state="disabled")
+    app.bpdf.pack(side="left", padx=(0, 5), pady=10)
+    app.bdocx = app._btn(ct, "📝 Word", app._export_docx, width=95, height=40, state="disabled")
+    app.bdocx.pack(side="left", padx=(0, 5), pady=10)
+    app.bmd = app._btn(
+        ct,
+        "📜 Markdown",
+        getattr(app, "_export_markdown", lambda: None),
+        width=110,
+        height=40,
+        state="disabled",
+    )
+    app.bmd.pack(side="left", padx=(0, 5), pady=10)
+    app.banki = app._btn(
+        ct,
+        "🗂️ Anki",
+        getattr(app, "_export_anki", lambda: None),
+        width=85,
+        height=40,
+        state="disabled",
+    )
+    app.banki.pack(side="left", padx=(0, 5), pady=10)
     app.bdocs = app._btn(
         ct,
-        "Google Docs",
+        "☁️ Google Docs",
         app._export_docs,
-        width=140,
-        height=42,
+        width=135,
+        height=40,
         state="disabled",
         fg_color=C["ok"],
         hover_color=C["ok"],
     )
     if not _gdocs_importable():
-        app.bdocs.configure(text="Google Docs (no disponible)", width=180)
-    app.bdocs.pack(side="left", padx=(0, 8), pady=10)
+        app.bdocs.configure(text="Google Docs (no disponible)", width=175)
+    app.bdocs.pack(side="left", padx=(0, 5), pady=10)
     app.bcancel = app._btn(
-        ct, "Cancelar", app._cancel, width=100, height=42, state="disabled", fg_color=C["err"], hover_color=C["err"]
+        ct, "✕ Cancelar", app._cancel, width=95, height=40, state="disabled", fg_color=C["err"], hover_color=C["err"]
     )
-    app.bcancel.pack(side="left", padx=(0, 18), pady=10)
+    app.bcancel.pack(side="left", padx=(0, 14), pady=10)
 
     # VU meter inline
     build_vu_meter(app, ct)
@@ -489,7 +521,18 @@ def build_config_bar(app: App, parent):
     cfg_sum.grid(row=3, column=0, sticky="ew", padx=22, pady=(0, 4))
     app.cfg_sum_frame = cfg_sum
     app.lcfg_sum = app._lbl(cfg_sum, "", font=(app.FB, 11), text_color=C["muted"])
-    app.lcfg_sum.pack(anchor="w", padx=18, pady=3)
+    app.lcfg_sum.pack(side="left", padx=18, pady=4)
+    app.bcfg_change = app._btn(
+        cfg_sum,
+        "Cambiar Motor / Modelo",
+        app._toggle_advanced,
+        width=170,
+        height=26,
+        fg_color=C["accent"],
+        hover_color=C["accent_hover"],
+        font=(app.FB, 10, "bold"),
+    )
+    app.bcfg_change.pack(side="right", padx=12, pady=4)
 
     # Perfil
     app._lbl(cfg, "Perfil:", font=(app.FB, 12)).pack(side="left", padx=(18, 6), pady=12)
@@ -517,7 +560,7 @@ def build_config_bar(app: App, parent):
                 text=lbl,
                 variable=app.mode_var,
                 value=val,
-                command=app._chmode,
+                command=lambda v=val: app._chmode(v),
                 font=(app.FB, 11),
                 text_color=C["text"],
             )
@@ -608,76 +651,89 @@ def build_progress(app: App, parent):
 
 
 def build_waveform(app: App, parent):
-    """Construye el grafico de onda (matplotlib) o placeholder."""
+    """Construye el visualizador de audio moderno en tiempo real."""
     vz = app._frame(parent, fg_color=C["card"])
     vz.grid(row=5, column=0, sticky="nsew", padx=22, pady=(0, 6))
 
+    vh = app._frame(vz, fg_color="transparent")
+    vh.pack(fill="x", padx=16, pady=(6, 2))
+    app._lbl(vh, "〰️ Visualizador de Espectro en Vivo", font=(app.FB, 10, "bold"), text_color=C["muted"]).pack(side="left")
+    app.lwav_status = app._lbl(vh, "16 kHz · Mono", font=(app.FM, 9), text_color=C["muted"])
+    app.lwav_status.pack(side="right")
+
     if MPL:
-        app.fig = Figure(figsize=(8, 0.6 if getattr(app, "_compact", False) else 1.5), dpi=100, facecolor=C["card"])
+        app.fig = Figure(figsize=(8, 0.55 if getattr(app, "_compact", False) else 1.3), dpi=100, facecolor=C["card"])
         app.ax = app.fig.add_subplot(111)
         app.ax.set_facecolor(C["card"])
         app.ax.tick_params(colors=C["muted"], labelsize=8)
         for sp in app.ax.spines.values():
-            sp.set_color(C["border"])
+            sp.set_visible(False)
         app.ax.set_ylim(-0.5, 0.5)
         app.ax.set_xlim(0, VISUAL_SAMPLES)
         app.ax.set_xticks([])
-        (app.line,) = app.ax.plot([], [], color=C["accent"], linewidth=1.8)
+        app.ax.set_yticks([])
+        app.ax.axhline(0, color=C["border"], linestyle=":", linewidth=0.8, alpha=0.6)
+        (app.line,) = app.ax.plot([], [], color=C["accent"], linewidth=2.2)
         app.canvas = FigureCanvasTkAgg(app.fig, master=vz)
         app.canvas.draw()
-        app.canvas.get_tk_widget().pack(fill="both", expand=True, padx=10, pady=6)
+        app.canvas.get_tk_widget().pack(fill="both", expand=True, padx=10, pady=(0, 6))
     else:
-        app._lbl(vz, "Instala matplotlib: pip install matplotlib", text_color=C["warn"]).pack(pady=35)
+        app._lbl(vz, "Instala matplotlib: pip install matplotlib", text_color=C["warn"]).pack(pady=25)
 
 
 # ---------------------------------------------------------------------------
-# Adaptacion Inteligente (botones de plantilla + area de texto)
+# Adaptacion Inteligente (Hub de Estudio IA con Pestañas)
 # ---------------------------------------------------------------------------
 
 
 def build_adapt(app: App, parent):
-    """Construye la seccion de Adaptacion Inteligente."""
+    """Construye la seccion de Adaptacion Inteligente (Hub de Estudio IA)."""
+    is_ws = getattr(parent, "_is_workspace", False)
     adapt = app._frame(parent, fg_color=C["card"], border_width=1, border_color=C["gemini"])
-    adapt.grid(row=6, column=0, sticky="nsew", padx=22, pady=(0, 18))
-    adapt.grid_rowconfigure(2, weight=1)
+    if is_ws:
+        adapt.grid(row=0, column=1, sticky="nsew", padx=(7, 0), pady=0)
+    else:
+        adapt.grid(row=6, column=0, sticky="nsew", padx=22, pady=(0, 18))
+    adapt.grid_rowconfigure(4, weight=1)
     adapt.grid_columnconfigure(0, weight=1)
 
     ah = app._frame(adapt, fg_color="transparent")
-    ah.grid(row=0, column=0, sticky="ew", padx=18, pady=(12, 6))
-    app._lbl(ah, "Adaptacion Inteligente", font=(app.FH, 14, "bold"), text_color=C["gemini"]).pack(side="left")
+    ah.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 4))
+    app._lbl(ah, "🧠 Study Hub · Asistente IA", font=(app.FH, 15, "bold"), text_color=C["gemini"]).pack(side="left")
     app.ladapt = app._lbl(ah, "Sin API Key", font=(app.FB, 11), text_color=C["warn"])
     app.ladapt.pack(side="right")
 
     app._lbl(
-        adapt, "Selecciona que quieres generar a partir de la transcripcion:", font=(app.FB, 11), text_color=C["muted"]
-    ).grid(row=1, column=0, sticky="w", padx=18, pady=(0, 8))
+        adapt, "Transforma tu clase en apuntes organizados, preguntas y tarjetas:", font=(app.FB, 11), text_color=C["muted"]
+    ).grid(row=1, column=0, sticky="w", padx=16, pady=(0, 6))
 
     btn_frame = app._frame(adapt, fg_color="transparent")
-    btn_frame.grid(row=2, column=0, sticky="nsew", padx=18, pady=(0, 10))
+    btn_frame.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 6))
 
     app.adapt_buttons = {}
     app.adapt_extra = []
     templates = list(_get_all_templates().items())
+    btn_cols = 2 if is_ws else 4
     for idx, (name, info) in enumerate(templates):
-        row, col = divmod(idx, 4)
+        row, col = divmod(idx, btn_cols)
         b = app._btn(
             btn_frame,
             f"{info['icon']} {name}",
             lambda n=name: app._adapt(n),
-            width=170,
-            height=38,
+            width=160 if is_ws else 170,
+            height=36,
             state="disabled",
             fg_color=C["button"],
             hover_color=C["border"],
         )
-        b.grid(row=row, column=col, padx=6, pady=6)
+        b.grid(row=row, column=col, padx=4, pady=4, sticky="ew")
         app.adapt_buttons[name] = b
         if idx > 0:
             app.adapt_extra.append(b)
 
-    # Plugin manager button
+    # Plugin manager bar
     plugin_frame = app._frame(adapt, fg_color="transparent")
-    plugin_frame.grid(row=2, column=1, sticky="ne", padx=6, pady=6)
+    plugin_frame.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 4))
 
     def _open_plugin_manager():
         try:
@@ -691,37 +747,142 @@ def build_adapt(app: App, parent):
         plugin_frame,
         "🔌 Plugins",
         _open_plugin_manager,
-        width=100,
-        height=30,
+        width=95,
+        height=28,
         fg_color=C["button"],
         hover_color=C["border"],
     )
     app.bplugins.pack(side="right")
 
-    app.adapt_info = app._lbl(adapt, "", font=(app.FB, 10), text_color=C["muted"])
-    app.adapt_info.grid(row=3, column=0, sticky="w", padx=18, pady=(0, 4))
+    app.adapt_info = app._lbl(plugin_frame, "", font=(app.FB, 10), text_color=C["muted"])
+    app.adapt_info.pack(side="left")
 
+    # Pestañas de Aprendizaje (Study Hub)
     if CTK:
-        app.adapt_txt = ctk.CTkTextbox(
+        app.study_tabs = ctk.CTkTabview(
             adapt,
+            fg_color=C["card"],
+            segmented_button_fg_color=C["button"],
+            segmented_button_selected_color=C["accent"],
+            segmented_button_selected_hover_color=C["accent_hover"],
+            segmented_button_unselected_color=C["button"],
+            segmented_button_unselected_hover_color=C["border"],
+            text_color=C["text"],
+        )
+        app.study_tabs.grid(row=4, column=0, sticky="nsew", padx=14, pady=(0, 6))
+
+        tab_notes = app.study_tabs.add("📝 Apuntes")
+        tab_cards = app.study_tabs.add("🗂️ Tarjetas")
+        tab_quiz = app.study_tabs.add("❓ Quiz")
+        tab_glossary = app.study_tabs.add("📖 Glosario")
+
+        # Tab 1: Apuntes estructurados
+        app.adapt_txt = ctk.CTkTextbox(
+            tab_notes,
             font=("Consolas", 11),
             wrap="word",
             corner_radius=8,
             fg_color=C["bg"],
             text_color=C["text"],
-            height=140,
         )
+        app.adapt_txt.pack(fill="both", expand=True, padx=4, pady=4)
+
+        # Tab 2: Tarjetas de Repaso (Flashcard Interactive Flip)
+        card_box = app._frame(tab_cards, fg_color=C["bg"], corner_radius=8, border_width=1, border_color=C["border"])
+        card_box.pack(fill="both", expand=True, padx=8, pady=(4, 8))
+
+        app.card_title_lbl = app._lbl(card_box, "❓ Tarjeta de Repaso", font=(app.FH, 12, "bold"), text_color=C["accent"])
+        app.card_title_lbl.pack(anchor="w", padx=14, pady=(10, 4))
+
+        app.card_body_lbl = app._lbl(
+            card_box,
+            "Selecciona o genera una adaptación con la plantilla 'Tarjetas de Repaso' para visualizar tus tarjetas interactivas de estudio.",
+            font=(app.FB, 11),
+            text_color=C["text"],
+            wraplength=380,
+            justify="left",
+        )
+        app.card_body_lbl.pack(fill="both", expand=True, padx=14, pady=6)
+
+        card_controls = app._frame(tab_cards, fg_color="transparent")
+        card_controls.pack(fill="x", padx=8, pady=(0, 6))
+
+        app.bflip_card = app._btn(
+            card_controls,
+            "🔄 Ver Respuesta",
+            lambda: getattr(app, "_flip_card", lambda: None)(),
+            width=130,
+            height=30,
+            fg_color=C["button"],
+            hover_color=C["border"],
+        )
+        app.bflip_card.pack(side="left", padx=(0, 6))
+
+        app.bprev_card = app._btn(
+            card_controls,
+            "◀",
+            lambda: getattr(app, "_prev_card", lambda: None)(),
+            width=34,
+            height=30,
+            fg_color=C["button"],
+            hover_color=C["border"],
+        )
+        app.bprev_card.pack(side="left", padx=2)
+
+        app.card_idx_lbl = app._lbl(card_controls, "0 / 0", font=(app.FM, 10), text_color=C["muted"])
+        app.card_idx_lbl.pack(side="left", padx=8)
+
+        app.bnext_card = app._btn(
+            card_controls,
+            "▶",
+            lambda: getattr(app, "_next_card", lambda: None)(),
+            width=34,
+            height=30,
+            fg_color=C["button"],
+            hover_color=C["border"],
+        )
+        app.bnext_card.pack(side="left", padx=2)
+
+        # Tab 3: Quiz de autoevaluación
+        app.quiz_container = ctk.CTkScrollableFrame(tab_quiz, fg_color=C["bg"], corner_radius=8)
+        app.quiz_container.pack(fill="both", expand=True, padx=6, pady=6)
+        app.quiz_empty_lbl = app._lbl(
+            app.quiz_container,
+            "Genera una adaptación con 'Preguntas de Examen' para resolver el quiz interactivo de tu clase.",
+            font=(app.FB, 11),
+            text_color=C["muted"],
+            wraplength=380,
+        )
+        app.quiz_empty_lbl.pack(pady=24, padx=12)
+
+        # Tab 4: Glosario
+        app.glossary_container = ctk.CTkScrollableFrame(tab_glossary, fg_color=C["bg"], corner_radius=8)
+        app.glossary_container.pack(fill="both", expand=True, padx=6, pady=6)
+        app.glossary_empty_lbl = app._lbl(
+            app.glossary_container,
+            "Genera un 'Glosario' para consultar los términos clave y conceptos fundamentales de la materia.",
+            font=(app.FB, 11),
+            text_color=C["muted"],
+            wraplength=380,
+        )
+        app.glossary_empty_lbl.pack(pady=24, padx=12)
+
     else:
         app.adapt_txt = scrolledtext.ScrolledText(
             adapt, wrap=tk.WORD, font=("Consolas", 11), bg=C["bg"], fg=C["text"], height=7
         )
-    app.adapt_txt.grid(row=4, column=0, sticky="nsew", padx=18, pady=(0, 14))
+        app.adapt_txt.grid(row=4, column=0, sticky="nsew", padx=16, pady=(0, 10))
+
     app.adapt_txt.configure(state="disabled")
 
+    # Barra inferior de acciones
+    bottom_bar = app._frame(adapt, fg_color="transparent")
+    bottom_bar.grid(row=5, column=0, sticky="ew", padx=16, pady=(0, 10))
+
     app.bsave_adapt = app._btn(
-        adapt, "Guardar Adaptacion", app._save_adaptation, width=180, height=36, state="disabled"
+        bottom_bar, "💾 Guardar Adaptacion", app._save_adaptation, width=170, height=34, state="disabled"
     )
-    app.bsave_adapt.grid(row=5, column=0, sticky="w", padx=18, pady=(0, 12))
+    app.bsave_adapt.pack(side="left")
 
 
 # ---------------------------------------------------------------------------
@@ -731,20 +892,24 @@ def build_adapt(app: App, parent):
 
 def build_transcription(app: App, parent):
     """Construye el editor de transcripcion con gutter de lineas."""
+    is_ws = getattr(parent, "_is_workspace", False)
     tr = app._frame(parent, fg_color=C["card"], border_width=1, border_color=C["border"])
-    tr.grid(row=7, column=0, sticky="nsew", padx=22, pady=(0, 5))
+    if is_ws:
+        tr.grid(row=0, column=0, sticky="nsew", padx=(0, 7), pady=0)
+    else:
+        tr.grid(row=7, column=0, sticky="nsew", padx=22, pady=(0, 5))
     tr.grid_rowconfigure(1, weight=1)
     tr.grid_columnconfigure(0, weight=1)
 
     th = app._frame(tr, fg_color="transparent")
-    th.grid(row=0, column=0, sticky="ew", padx=18, pady=(12, 6))
-    app._lbl(th, "Transcripcion", font=(app.FH, 15, "bold"), text_color=C["text"]).pack(side="left")
+    th.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 4))
+    app._lbl(th, "🎙️ Transcripción de Clase", font=(app.FH, 15, "bold"), text_color=C["text"]).pack(side="left")
     app.lbadge = app._lbl(th, "Revisado por IA", font=(app.FB, 10, "bold"), text_color=C["ok"])
     app.lbadge.pack(side="right", padx=(0, 14))
     app.lbadge.pack_forget()
     app._btn(
         th,
-        "Copiar",
+        "📋 Copiar",
         app._copy_trans,
         width=92,
         height=28,
@@ -756,7 +921,7 @@ def build_transcription(app: App, parent):
     app.lmodel.pack(side="right")
 
     tbox = app._frame(tr, fg_color=C["bg"], border_width=1, border_color=C["border"])
-    tbox.grid(row=1, column=0, sticky="nsew", padx=18, pady=(0, 14))
+    tbox.grid(row=1, column=0, sticky="nsew", padx=16, pady=(0, 12))
     tbox.grid_rowconfigure(0, weight=1)
     tbox.grid_columnconfigure(1, weight=1)
 
@@ -766,7 +931,7 @@ def build_transcription(app: App, parent):
         width=4,
         wrap="none",
         state="disabled",
-        height=5 if getattr(app, "_compact", False) else 8,
+        height=8 if getattr(app, "_compact", False) else 12,
         bg=C["card"],
         fg=C["muted"],
         font=(app.FM, 11),
@@ -784,7 +949,7 @@ def build_transcription(app: App, parent):
         tbox,
         wrap="word",
         state="disabled",
-        height=5 if getattr(app, "_compact", False) else 8,
+        height=8 if getattr(app, "_compact", False) else 12,
         bg=C["bg"],
         fg=C["text"],
         insertbackground=C["text"],
@@ -797,8 +962,28 @@ def build_transcription(app: App, parent):
     )
     app.txt.grid(row=0, column=1, sticky="nsew")
     app.txt.configure(yscrollcommand=app._txt_yscroll)
+    app.txt.bind("<Double-Button-1>", lambda e: getattr(app, "_on_transcript_double_click", lambda ev: None)(e))
+    app.txt.bind("<Button-3>", lambda e: getattr(app, "_show_transcript_context_menu", lambda ev: None)(e))
     app.txt.tag_configure("live", foreground=C["accent"])
     app.txt.tag_configure("head", foreground=C["accent"], font=(app.FM, 11, "bold"))
+    app.txt.tag_configure("ts", foreground=C["ok"], font=(app.FM, 10, "bold"))
+    app.txt.tag_configure("concept", foreground=C["accent"], font=(app.FM, 11, "bold"))
+    app.txt.tag_configure("dialogue", foreground=C["text"], font=(app.FM, 11))
+    app.txt.tag_configure("empty_prompt", foreground=C["muted"], font=(app.FM, 10))
+
+    # Empty state humanizado inicial
+    app.txt.configure(state="normal")
+    app.txt.insert(
+        "1.0",
+        "✨ Presiona ● REC para iniciar la grabación de tu clase.\n\n"
+        "AudioClass optimizará tu audio, transcribirá en tiempo real y creará apuntes automáticos con IA.\n\n"
+        "💡 Consejos de estudio:\n"
+        "• Doble clic en una marca de tiempo para reproducir ese momento exacto.\n"
+        "• Clic derecho en cualquier párrafo para copiarlo o crear una tarjeta de estudio.",
+        "empty_prompt",
+    )
+    app.txt.configure(state="disabled")
+
     app.vsb = tk.Scrollbar(
         tbox, orient="vertical", command=app.txt.yview, bg=C["border"], troughcolor=C["bg"], relief="flat"
     )

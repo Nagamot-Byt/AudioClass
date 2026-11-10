@@ -187,10 +187,14 @@ jobs:
         run: python -u run_ci_suite.py test_code_signing
       - name: "Test módulos refactorizados (test_refactored_modules)"
         run: python -u run_ci_suite.py test_refactored_modules
+      - name: "Test gestor de modelos (test_model_manager)"
+        run: python -u run_ci_suite.py test_model_manager
       - name: "Test motor paralelo (test_parallel_transcribe)"
         run: python -u run_ci_suite.py test_parallel_transcribe
       - name: "Test exportación DOCX/PDF (test_export_docx_pdf)"
         run: python -u run_ci_suite.py test_export_docx_pdf
+      - name: "Test exportaciones académicas MD/Anki e IA (test_academic_exports)"
+        run: python -u run_ci_suite.py test_academic_exports
       - name: "Test E2E de UI headless (test_e2e_ui)"
         run: python -u run_ci_suite.py test_e2e_ui
       - name: "Test estrés (test_stress_transcripcion)"
@@ -207,6 +211,14 @@ jobs:
         run: python -u run_ci_suite.py test_api_integration
       - name: "Test detección micrófono (test_mic_detection)"
         run: python -u run_ci_suite.py test_mic_detection
+      - name: "Test aviso de micrófono (test_mic_probe_warning)"
+        run: python -u run_ci_suite.py test_mic_probe_warning
+      - name: "Test optimización de micrófono (test_mic_opt_integration)"
+        run: python -u run_ci_suite.py test_mic_opt_integration
+      - name: "Test solucionador de fallos de micrófono (test_mic_troubleshooter)"
+        run: python -u run_ci_suite.py test_mic_troubleshooter
+      - name: "Test stub de transcripción (test_transcribe_stub)"
+        run: python -u run_ci_suite.py test_transcribe_stub
       - name: "Test calidad audio/solver (test_audio_quality_solver)"
         run: python -u run_ci_suite.py test_audio_quality_solver
       - name: "Test quality gate E2E (test_quality_gate_e2e)"

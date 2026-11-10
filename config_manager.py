@@ -34,6 +34,10 @@ DEFAULT_CONFIG = {
     "adapt_provider": "gemini",
     "openai_api_key": "",
     "openai_model": "mini",
+    "deepseek_api_key": "",
+    "deepseek_model": "chat",
+    "groq_api_key": "",
+    "groq_model": "llama3",
     "ollama_url": "http://localhost:11434",
     "ollama_model": "qwen2.5",
     "app_language": "es",
@@ -182,7 +186,13 @@ def _migrate_config(cfg: dict) -> dict:
 
 
 # ── Cifrado de secretos (DPAPI en Windows, AES-256-GCM multiplataforma) ──
-_SECRET_FIELDS = ("gemini_api_key", "openai_api_key", "colab_key")
+_SECRET_FIELDS = (
+    "gemini_api_key",
+    "openai_api_key",
+    "colab_key",
+    "deepseek_api_key",
+    "groq_api_key",
+)
 
 
 def _get_crypto_key() -> bytes | None:

@@ -85,7 +85,10 @@ class ConfigDialogMixin:
         except Exception:
             top.geometry("650x680")
         top.transient(self)
-        top.grab_set()
+        try:
+            top.grab_set()
+        except Exception:
+            pass
         top.grid_rowconfigure(0, weight=1)
         top.grid_columnconfigure(0, weight=1)
 
@@ -117,6 +120,98 @@ class ConfigDialogMixin:
             body.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
         self.cfg_body = body
         body.grid_columnconfigure(0, weight=1)
+
+        # ── Sección: Motor y Modelo de Transcripción ────────────────────────
+        f_engine = self._frame(body, fg_color=C["card"])
+        f_engine.pack(fill="x", padx=20, pady=10)
+        self._lbl(f_engine, "Motor y Modelo de Transcripción", font=(self.FH, 13, "bold")).pack(
+            anchor="w", padx=15, pady=(12, 4)
+        )
+        self._lbl(
+            f_engine,
+            "Selecciona cómo se transcribirá el audio a texto:",
+            font=(self.FB, 10),
+            text_color=C["muted"],
+        ).pack(anchor="w", padx=15, pady=(0, 8))
+
+        cfg_trans_mode = ctk.StringVar(value=self.config.get("transcription_mode", "local"))
+        cfg_local_model = ctk.StringVar(value=self.config.get("local_model", "base"))
+
+        from audioclass_core import recommend_transcription_engine
+        rec = recommend_transcription_engine()
+        rec_engine = rec.get("engine", "local")
+        rec_model = rec.get("model", "base")
+
+        # Fila de sugerencia según hardware
+        sug_box = self._frame(f_engine, fg_color="transparent")
+        sug_box.pack(fill="x", padx=15, pady=(0, 6))
+
+        sug_lbl = self._lbl(
+            sug_box,
+            f"💡 Hardware detectado: {rec.get('reason', '')}",
+            font=(self.FB, 10, "italic"),
+            text_color=C["muted"],
+            wraplength=380,
+            justify="left",
+        )
+        sug_lbl.pack(side="left", padx=(0, 10))
+
+        def _apply_rec():
+            cfg_trans_mode.set(rec_engine)
+            if rec_engine == "local":
+                cfg_local_model.set(rec_model)
+            if hasattr(self, "_show_toast"):
+                self._show_toast(f"Motor recomendado: {rec.get('title', '')}")
+
+        btn_auto = self._btn(
+            sug_box,
+            "Auto-configurar",
+            _apply_rec,
+            width=130,
+            height=28,
+            font=(self.FB, 10, "bold"),
+            fg_color=C["accent"],
+            hover_color=C["accent_hover"],
+        )
+        btn_auto.pack(side="right")
+
+        eng_row = self._frame(f_engine, fg_color="transparent")
+        eng_row.pack(fill="x", padx=15, pady=(0, 6))
+
+        whisper_tag = " · ⭐ Recomendado" if rec_engine == "local" else ""
+        parakeet_tag = " · ⭐ Recomendado para tu equipo" if rec_engine == "parakeet" else ""
+
+        for val, lbl in (
+            ("local", f"Whisper Local (En tu PC · 100% privado, sin internet{whisper_tag})"),
+            ("parakeet", f"Parakeet TDT (En tu PC · Ultra-rápido en CPU{parakeet_tag})"),
+            ("cloud", "Google Colab (En la nube · Requiere URL de Colab configurada abajo)"),
+        ):
+            rb = ctk.CTkRadioButton(
+                eng_row, text=lbl, variable=cfg_trans_mode, value=val, font=(self.FB, 11), text_color=C["text"]
+            )
+            rb.pack(anchor="w", pady=3)
+            self._themeable.append(("label", rb, "text"))
+
+        mod_box = self._frame(f_engine, fg_color="transparent")
+        mod_box.pack(fill="x", padx=15, pady=(6, 12))
+        self._lbl(mod_box, "Modelo Whisper Local:", font=(self.FB, 11, "bold")).pack(side="left", padx=(0, 8))
+        if CTK:
+            cfg_cmb_mod = ctk.CTkOptionMenu(
+                mod_box,
+                values=["tiny", "base", "small"],
+                variable=cfg_local_model,
+                width=100,
+                font=(self.FB, 11),
+            )
+        else:
+            cfg_cmb_mod = tk.OptionMenu(mod_box, cfg_local_model, "tiny", "base", "small")
+        cfg_cmb_mod.pack(side="left", padx=(0, 10))
+        self._lbl(
+            mod_box,
+            "(tiny: muy rápido · base: balance recomendado · small: mayor precisión)",
+            font=(self.FB, 10),
+            text_color=C["muted"],
+        ).pack(side="left")
 
         # ── Sección: Proveedor de IA para análisis ──────────────────────────
         f1 = self._frame(body, fg_color=C["card"])
@@ -501,6 +596,55 @@ class ConfigDialogMixin:
             text_color=C["ok"] if has_oai else C["err"],
         ).pack(side="left", padx=5)
 
+        # ── Gestión de Almacenamiento y Caché de Modelos ──
+        try:
+            from services.model_manager import get_default_model_manager
+
+            mgr = get_default_model_manager()
+            summary = mgr.get_storage_summary()
+            storage_frame = self._frame(body, fg_color=C["card"])
+            storage_frame.pack(fill="x", padx=20, pady=5)
+            st_row = self._frame(storage_frame, fg_color="transparent")
+            st_row.pack(fill="x", padx=15, pady=8)
+            t_fn = getattr(self, "t", lambda k, **kw: kw.get("default", k))
+            lbl_storage = self._lbl(
+                st_row,
+                t_fn("storage_used", size=f"{summary.get('total_size_mb', 0):.1f} MB", default=f"Modelos: {summary.get('total_size_mb', 0):.1f} MB"),
+                font=(self.FB, 11),
+            )
+            lbl_storage.pack(side="left", padx=(0, 15))
+
+            def _do_clean():
+                import tkinter.messagebox as mb
+
+                confirm_msg = t_fn(
+                    "clean_cache_confirm",
+                    default="¿Deseas eliminar los modelos en caché para liberar espacio en disco?",
+                )
+                if mb.askyesno("AudioClass", confirm_msg):
+                    freed = mgr.clean_cache()
+                    success_msg = t_fn("clean_cache_success", default="Caché de modelos limpiada exitosamente")
+                    mb.showinfo("AudioClass", f"{success_msg} ({freed:.1f} MB)")
+                    new_sum = mgr.get_storage_summary()
+                    lbl_storage.configure(
+                        text=t_fn(
+                            "storage_used",
+                            size=f"{new_sum.get('total_size_mb', 0):.1f} MB",
+                            default=f"Modelos: {new_sum.get('total_size_mb', 0):.1f} MB",
+                        )
+                    )
+
+            btn_clean = self._btn(
+                st_row,
+                t_fn("clean_cache_btn", default="Limpiar caché de modelos"),
+                _do_clean,
+                width=180,
+                height=28,
+            )
+            btn_clean.pack(side="right")
+        except Exception:
+            pass
+
         # ── Sección: Google Docs ──
         f4 = self._frame(body, fg_color=C["card"])
         f4.pack(fill="x", padx=20, pady=10)
@@ -600,6 +744,14 @@ class ConfigDialogMixin:
 
         # ── Función save ────────────────────────────────────────────────────
         def save():
+            new_mode = cfg_trans_mode.get()
+            new_local_mod = cfg_local_model.get()
+            self.config["transcription_mode"] = new_mode
+            self.config["local_model"] = new_local_mod
+            if hasattr(self, "mode_var"):
+                self.mode_var.set(new_mode)
+            if hasattr(self, "model_var"):
+                self.model_var.set(new_local_mod)
             self.config["adapt_provider"] = adapt_provider.get()
             self.config["gemini_api_key"] = gemini_entry.get().strip()
             self.config["gemini_model"] = gemini_model.get()
@@ -621,9 +773,9 @@ class ConfigDialogMixin:
             )
             self.docs_exporter = _GDE(self.config["google_creds_path"])
             self._update_adapt_status()
-            self._chmode(self.mode_var.get())
+            self._chmode(new_mode)
             top.destroy()
-            self._msg("info", "Guardado", "Configuracion actualizada correctamente.")
+            self._msg("info", "Guardado", "Configuración actualizada correctamente.")
 
         # Barra de acciones SIEMPRE visible
         bar = self._frame(top, fg_color=C["card"], border_width=1, border_color=C["border"])

@@ -124,7 +124,7 @@ warnings.filterwarnings("ignore")
 # CONFIGURACIÓN GLOBAL Y PERSISTENTE
 # ═══════════════════════════════════════════════════════════════════════════════
 APP_NAME = "AudioClass"
-APP_VER = "9.1 Académica"
+APP_VER = "9.2 Académica"
 SAMPLE_RATE = 16000
 CHANNELS = 1
 DTYPE = np.float32
@@ -712,7 +712,8 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             if kw.get("fg_color") not in (None, "transparent"):
                 kw.setdefault("border_width", 1)
                 kw.setdefault("border_color", C["border"])
-            w = ctk.CTkFrame(p, corner_radius=12, **kw)
+            kw.setdefault("corner_radius", 12)
+            w = ctk.CTkFrame(p, **kw)
             fg = kw.get("fg_color")
             if fg not in (None, "transparent"):
                 self._themeable.append(("frame", w, self._palette_key(fg, tkey)))
@@ -1139,11 +1140,23 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         # Waveform
         build_waveform(self, mn)
 
-        # Adaptacion Inteligente
-        build_adapt(self, mn)
+        # Espacio de trabajo dividido en 2 columnas de estudio (Layout Split)
+        # Columna 0: Transcripción interactiva (audio-sincronizada)
+        # Columna 1: Asistente de estudio y notas estructuradas IA
+        workspace = self._frame(mn, fg_color="transparent")
+        workspace._is_workspace = True
+        workspace.grid(row=6, column=0, sticky="nsew", padx=22, pady=(0, 10))
+        workspace.grid_rowconfigure(0, weight=1)
+        workspace.grid_columnconfigure(0, weight=3)  # Transcripción (60%)
+        workspace.grid_columnconfigure(1, weight=2)  # Estudio IA (40%)
+        self.workspace = workspace
+        mn.grid_rowconfigure(6, weight=1)
 
-        # Editor de transcripcion
-        build_transcription(self, mn)
+        # Editor de transcripcion (Columna 0)
+        build_transcription(self, workspace)
+
+        # Adaptacion Inteligente (Columna 1)
+        build_adapt(self, workspace)
 
         # Footer
         build_footer(self, mn)
@@ -1244,32 +1257,41 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             except Exception:
                 pass
 
-    def _chmode(self, mode):
+    def _chmode(self, mode=None):
         """Cambia entre motor local (whisper), parakeet y cloud."""
+        if mode is None:
+            mode = self.mode_var.get() if hasattr(self, "mode_var") else self.config.get("transcription_mode", "local")
         self.config["transcription_mode"] = mode
+        if hasattr(self, "mode_var") and self.mode_var.get() != mode:
+            self.mode_var.set(mode)
         save_config(self.config)
         self._update_cfg_summary()
         # El label de conexion vive en el header (fondo oscuro en ambos temas),
         # asi que su texto siempre va en head_text (claro) para mantener contraste.
         if mode == "local":
-            try:
-                self.cmb_model.configure(state="normal")
-            except Exception:
-                pass
+            local_mod = self.config.get("local_model", "base")
+            if hasattr(self, "cmb_model"):
+                try:
+                    self.cmb_model.configure(state="normal", values=["tiny", "base", "small"])
+                    self.model_var.set(local_mod)
+                except Exception:
+                    pass
             if not isinstance(self.transcription_service.local_engine, LocalWhisperEngine):
                 self.transcription_service.unload_engines()
                 self.transcription_service.local_engine = LocalWhisperEngine(
-                    self.model_var.get(), self.config.get("whisper_language", "auto")
+                    local_mod, self.config.get("whisper_language", "auto")
                 )
                 self.transcription_service.local_engine.load(callback=self._on_model_loaded)
             self._cfg_lbl(self.lmodel, f"Local: {self.model_var.get()}", C["muted"])
             if hasattr(self, "lconn"):
                 self._cfg_lbl(self.lconn, f"Motor local · {self.model_var.get()}", C["head_text"])
         elif mode == "parakeet":
-            try:
-                self.cmb_model.configure(state="disabled")
-            except Exception:
-                pass
+            if hasattr(self, "cmb_model"):
+                try:
+                    self.cmb_model.configure(values=["0.6B INT8"], state="disabled")
+                    self.model_var.set("0.6B INT8")
+                except Exception:
+                    pass
             if not isinstance(self.transcription_service.local_engine, SherpaParakeetEngine):
                 self.transcription_service.unload_engines()
                 self.transcription_service.local_engine = SherpaParakeetEngine()
@@ -1283,22 +1305,41 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             if hasattr(self, "lconn"):
                 self._cfg_lbl(self.lconn, "Parakeet TDT · CPU", C["head_text"])
         else:
-            try:
-                self.cmb_model.configure(state="disabled")
-            except Exception:
-                pass
+            cloud_mod = self.config.get("cloud_model", "large-v3")
+            if hasattr(self, "cmb_model"):
+                try:
+                    self.cmb_model.configure(values=["large-v3", "large-v2", "medium"], state="normal")
+                    self.model_var.set(cloud_mod)
+                except Exception:
+                    pass
             self.transcription_service.unload_engines()
             if self.config.get("colab_url"):
-                self._cfg_lbl(self.lmodel, "Cloud: Colab GPU", C["cloud"])
+                self._cfg_lbl(self.lmodel, f"Cloud: Colab ({cloud_mod})", C["cloud"])
                 if hasattr(self, "lconn"):
-                    self._cfg_lbl(self.lconn, "Motor Cloud · GPU", C["head_text"])
+                    self._cfg_lbl(self.lconn, f"Motor Cloud · GPU ({cloud_mod})", C["head_text"])
             else:
                 self._cfg_lbl(self.lmodel, "Cloud: Sin URL", C["warn"])
                 if hasattr(self, "lconn"):
                     self._cfg_lbl(self.lconn, "Motor Cloud · sin URL", C["head_text"])
 
     def _chlocalmodel(self, name):
-        """Cambia el modelo de whisper local."""
+        """Cambia el modelo según el motor activo."""
+        mode = self.mode_var.get() if hasattr(self, "mode_var") else self.config.get("transcription_mode", "local")
+        if mode == "cloud":
+            self.config["cloud_model"] = name
+            save_config(self.config)
+            self._update_cfg_summary()
+            if self.config.get("colab_url"):
+                self._cfg_lbl(self.lmodel, f"Cloud: Colab ({name})", C["cloud"])
+                if hasattr(self, "lconn"):
+                    self._cfg_lbl(self.lconn, f"Motor Cloud · GPU ({name})", C["head_text"])
+            else:
+                self._cfg_lbl(self.lmodel, "Cloud: Sin URL", C["warn"])
+                if hasattr(self, "lconn"):
+                    self._cfg_lbl(self.lconn, "Motor Cloud · sin URL", C["head_text"])
+            return
+        elif mode == "parakeet":
+            return
         self.config["local_model"] = name
         save_config(self.config)
         self.transcription_service.unload_engines()
@@ -1469,7 +1510,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             self._pulse_on = not self._pulse_on
             col = C["err"] if self._pulse_on else C["mic"]
             try:
-                self.brec.configure(fg_color=col, hover_color=C["err"])
+                self.brec.configure(fg_color=col, text_color=_btn_text_color(col), hover_color=C["err"])
             except Exception:
                 pass
             self._pulse_after = self.after(450, _tick)
@@ -1487,7 +1528,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             self._pulse_after = None
         try:
             if hasattr(self, "brec") and self.brec.winfo_exists():
-                self.brec.configure(fg_color=C["mic"], hover_color=C["err"])
+                self.brec.configure(fg_color=C["mic"], text_color=_btn_text_color(C["mic"]), hover_color=C["err"])
         except Exception:
             pass  # _show_toast movido a toast_ui.py (ToastMixin)
 
@@ -1753,6 +1794,10 @@ CONSEJOS:
                 # encabezados deben seguir la paleta activa al cambiar de tema.
                 self.txt.tag_configure("live", foreground=C["accent"])
                 self.txt.tag_configure("head", foreground=C["accent"], font=(self.FM, 11, "bold"))
+                self.txt.tag_configure("ts", foreground=C["ok"], font=(self.FM, 10, "bold"))
+                self.txt.tag_configure("concept", foreground=C["accent"], font=(self.FM, 11, "bold"))
+                self.txt.tag_configure("dialogue", foreground=C["text"], font=(self.FM, 11))
+                self.txt.tag_configure("empty_prompt", foreground=C["muted"], font=(self.FM, 10))
             if hasattr(self, "txt_gutter"):
                 self.txt_gutter.configure(bg=C["card"], fg=C["muted"])
             if hasattr(self, "vsb"):
@@ -1836,6 +1881,14 @@ CONSEJOS:
             # clave no cubre estos CTkLabel crudos creados fuera de _lbl).
             if getattr(self, "_cur_step", None) is not None and getattr(self, "step_lbls", None):
                 self._set_step(self._cur_step)
+            if hasattr(self, "hist_frame"):
+                try:
+                    if CTK:
+                        self.hist_frame.configure(fg_color=C["card"])
+                    else:
+                        self.hist_frame.configure(bg=C["card"])
+                except Exception:
+                    pass
             # Historial: el re-mapeo resetea el fg_color de los botones al
             # default de paleta; restaurar el highlight de la seleccion activa.
             if getattr(self, "sel", None) is not None and hasattr(self, "hist_frame"):
@@ -1866,9 +1919,27 @@ CONSEJOS:
                 self.fig.set_facecolor(C["card"])
                 self.ax.set_facecolor(C["card"])
                 for sp in self.ax.spines.values():
-                    sp.set_color(C["border"])
+                    sp.set_visible(False)
                 self.line.set_color(C["accent"])
                 self.canvas.draw_idle()
+            if hasattr(self, "waveform_player") and self.waveform_player:
+                try:
+                    self.waveform_player.set_palette(C)
+                except Exception:
+                    pass
+            if hasattr(self, "study_tabs") and CTK:
+                try:
+                    self.study_tabs.configure(
+                        fg_color=C["card"],
+                        segmented_button_fg_color=C["button"],
+                        segmented_button_selected_color=C["accent"],
+                        segmented_button_selected_hover_color=C["accent_hover"],
+                        segmented_button_unselected_color=C["button"],
+                        segmented_button_unselected_hover_color=C["border"],
+                        text_color=C["text"],
+                    )
+                except Exception:
+                    pass
             if CTK:
                 self.configure(fg_color=C["bg"])
             else:
@@ -2078,11 +2149,44 @@ CONSEJOS:
                 self._addhist(os.path.join(OUTPUT_DIR, f))
         except OSError:
             pass
+        if not self.history:
+            self._show_hist_empty_state()
+
+    def _show_hist_empty_state(self):
+        """Muestra un empty state motivador y cercano en la biblioteca de clases."""
+        if not hasattr(self, "hist_frame"):
+            return
+        if hasattr(self, "_hist_empty_widget") and self._hist_empty_widget:
+            try:
+                self._hist_empty_widget.destroy()
+            except Exception:
+                pass
+            self._hist_empty_widget = None
+
+        ef = self._frame(self.hist_frame, fg_color="transparent")
+        ef.pack(fill="both", expand=True, padx=8, pady=24)
+        self._lbl(ef, "📚", font=(self.FH, 24), text_color=C["accent"]).pack(pady=(6, 4))
+        self._lbl(ef, "Biblioteca Vacía", font=(self.FH, 11, "bold"), text_color=C["text"]).pack(pady=(0, 2))
+        self._lbl(
+            ef,
+            "Tus grabaciones y notas aparecerán aquí para estudiar cuando quieras.",
+            font=(self.FB, 9),
+            text_color=C["muted"],
+            wraplength=220,
+            justify="center",
+        ).pack(pady=(0, 6))
+        self._hist_empty_widget = ef
 
     def _addhist(self, path):
         """Aniade una entrada al historial de grabaciones."""
         if path in [h["path"] for h in self.history]:
             return
+        if hasattr(self, "_hist_empty_widget") and self._hist_empty_widget:
+            try:
+                self._hist_empty_widget.destroy()
+            except Exception:
+                pass
+            self._hist_empty_widget = None
         name = os.path.basename(path).replace("_mejorado.wav", "")
         self.history.append({"path": path, "name": name})
         if CTK:
@@ -2186,6 +2290,8 @@ CONSEJOS:
             self.bplay.configure(state="disabled")
             self.btransh.configure(state="disabled")
             self.bdel.configure(state="disabled")
+            if not self.history:
+                self._show_hist_empty_state()
         except Exception as e:
             self._msg("error", "Error", str(e))
 
@@ -2442,7 +2548,10 @@ CONSEJOS:
         top.title("Micrófono muy bajo")
         top.geometry("620x490")
         top.transient(self)
-        top.grab_set()
+        try:
+            top.grab_set()
+        except Exception:
+            pass
         self.mic_warn_top = top
 
         self._lbl(top, "Micrófono muy bajo", font=(self.FH, 17, "bold"), text_color=C["err"]).pack(pady=(16, 4))
@@ -2768,17 +2877,25 @@ CONSEJOS:
         self._set_step(1)
 
         self.brec.pack_forget()
-        # before=self.btr: Tk re-inserta el widget al FINAL del orden de pack
-        # por defecto (despues del VU meter, que ahora es ancho) y el boton
-        # 'Detener' quedaba lejos o fuera de la ventana. Empaquetarlo antes de
-        # 'Transcribir' lo coloca exactamente donde estaba el boton rojo.
-        self.bstop.pack(side="left", padx=(18, 12), pady=16, before=self.btr)
+        try:
+            if hasattr(self, "lrec_timer") and self.bstop.master == self.lrec_timer.master:
+                self.bstop.pack(side="left", padx=(16, 6), pady=10, before=self.lrec_timer)
+            elif hasattr(self, "btr") and self.bstop.master == self.btr.master:
+                self.bstop.pack(side="left", padx=(18, 12), pady=16, before=self.btr)
+            else:
+                self.bstop.pack(side="left", padx=(16, 6), pady=10)
+        except Exception:
+            self.bstop.pack(side="left", padx=(16, 6), pady=10)
         self.lstatus.configure(text="GRABANDO", text_color=C["err"])
         self.btr.configure(state="disabled")
         self.bts.configure(state="disabled")
         self.bpdf.configure(state="disabled")
         self.bdocx.configure(state="disabled")
         self.bdocs.configure(state="disabled")
+        if hasattr(self, "bmd"):
+            self.bmd.configure(state="disabled")
+        if hasattr(self, "banki"):
+            self.banki.configure(state="disabled")
         self._disable_adapt_buttons()
         self._cleartxt()
         self._clear_adapt()
@@ -2820,9 +2937,16 @@ CONSEJOS:
         # un punto de reinicio (camino sin audio o el finally de _procsave).
         try:
             self.bstop.pack_forget()
-            self.brec.pack(side="left", padx=(18, 12), pady=16, before=self.btr)
+            if hasattr(self, "lrec_timer") and self.brec.master == self.lrec_timer.master:
+                self.brec.pack(side="left", padx=(16, 6), pady=10, before=self.lrec_timer)
+            elif hasattr(self, "btr") and self.brec.master == self.btr.master:
+                self.brec.pack(side="left", padx=(18, 12), pady=16, before=self.btr)
+            else:
+                self.brec.pack(side="left", padx=(16, 6), pady=10)
             self.lstatus.configure(text="Procesando audio profesional...", text_color=C["warn"])
             self.ltime.configure(text="")
+            if hasattr(self, "lrec_timer"):
+                self.lrec_timer.configure(text="00:00")
         except Exception:
             pass
         # El medidor se apaga (el ticker _updvu deja de re-programarse solo)
@@ -2986,6 +3110,11 @@ CONSEJOS:
                 self.ltime.configure(text=tstr)
             except Exception:
                 pass
+            if hasattr(self, "lrec_timer"):
+                try:
+                    self.lrec_timer.configure(text=tstr)
+                except Exception:
+                    pass
             # Indicador REC parpadeante mientras se graba
             self.lstatus.configure(text=f"GRABANDO · {tstr}", text_color=C["err"])
             self.after(500, self._updtimer)
@@ -3410,6 +3539,10 @@ CONSEJOS:
         self.bpdf.configure(state="disabled")
         self.bdocx.configure(state="disabled")
         self.bdocs.configure(state="disabled")
+        if hasattr(self, "bmd"):
+            self.bmd.configure(state="disabled")
+        if hasattr(self, "banki"):
+            self.banki.configure(state="disabled")
         self.bcancel.configure(state="normal")
         self._disable_adapt_buttons()
 
@@ -3692,7 +3825,10 @@ CONSEJOS:
         )
         self._btn(row, "Aceptar y continuar", go, width=210, height=36, fg_color=C["accent"]).pack(side="right")
         top.transient(self)
-        top.grab_set()
+        try:
+            top.grab_set()
+        except Exception:
+            pass
 
     def _adapt(self, template_name):
         """Inicia la adaptacion con IA del texto transcrito."""
@@ -3819,7 +3955,7 @@ CONSEJOS:
             b.configure(state="normal")
 
     def _set_adapt_text(self, text, title, icon):
-        """Metodo interno: set adapt text."""
+        """Metodo interno: set adapt text y actualiza el Study Hub."""
         self.adapt_txt.configure(state="normal")
         self.adapt_txt.delete("1.0", "end")
         self.adapt_txt.insert(
@@ -3829,6 +3965,7 @@ CONSEJOS:
         self.adapt_txt.see("end")
         self.adapt_txt.configure(state="disabled")
         self.bsave_adapt.configure(state="normal")
+        self._update_study_hub(text, title)
 
     def _clear_adapt(self):
         """Metodo interno: clear adapt."""
@@ -3836,6 +3973,159 @@ CONSEJOS:
         self.adapt_txt.delete("1.0", "end")
         self.adapt_txt.configure(state="disabled")
         self.bsave_adapt.configure(state="disabled")
+        self._study_cards = []
+        self._study_quiz = []
+        self._study_glossary = []
+        self._render_current_card()
+        if hasattr(self, "quiz_container"):
+            for child in list(self.quiz_container.winfo_children()):
+                child.destroy()
+        if hasattr(self, "glossary_container"):
+            for child in list(self.glossary_container.winfo_children()):
+                child.destroy()
+
+    def _update_study_hub(self, text: str, title: str = ""):
+        """Actualiza las pestañas de aprendizaje interactivas (Tarjetas, Quiz, Glosario)."""
+        if not hasattr(self, "study_tabs"):
+            return
+        cards: list[tuple[str, str]] = []
+        quiz_items: list[tuple[str, str]] = []
+        glossary_items: list[tuple[str, str]] = []
+
+        lines = [line.strip() for line in text.split("\n") if line.strip()]
+        for idx, line in enumerate(lines):
+            # Preguntas de examen o autoevaluacion
+            if line.startswith("¿") or line.endswith("?") or line.lower().startswith("pregunta"):
+                ans = lines[idx + 1] if idx + 1 < len(lines) and not lines[idx + 1].endswith("?") else "Revisa la sección de apuntes para profundizar."
+                quiz_items.append((line, ans))
+                cards.append((line, ans))
+            # Glosario o conceptos clave con formato Termino: definicion
+            elif ":" in line and not line.startswith("http"):
+                parts = line.split(":", 1)
+                term = parts[0].strip(" *#-•1234567890.)")
+                defn = parts[1].strip()
+                if 2 <= len(term) <= 60 and len(defn) > 5:
+                    glossary_items.append((term, defn))
+                    cards.append((f"¿Qué es {term}?", defn))
+
+        if not cards and len(lines) > 0:
+            for i, p in enumerate(lines[:8]):
+                if len(p) > 25:
+                    cards.append((f"Concepto #{i+1}", p))
+
+        self._study_cards = cards
+        self._study_quiz = quiz_items
+        self._study_glossary = glossary_items
+        self._card_idx = 0
+        self._card_flipped = False
+        self._render_current_card()
+        self._render_quiz()
+        self._render_glossary()
+
+        # Seleccion automatica de pestaña segun plantilla
+        try:
+            t_low = title.lower()
+            if "tarjeta" in t_low or "anki" in t_low:
+                self.study_tabs.set("🗂️ Tarjetas")
+            elif "examen" in t_low or "quiz" in t_low or "pregunta" in t_low:
+                self.study_tabs.set("❓ Quiz")
+            elif "glosario" in t_low or "termin" in t_low:
+                self.study_tabs.set("📖 Glosario")
+            else:
+                self.study_tabs.set("📝 Apuntes")
+        except Exception:
+            pass
+
+    def _render_current_card(self):
+        """Muestra la tarjeta actual o mensaje vacio."""
+        if not hasattr(self, "card_body_lbl"):
+            return
+        cards = getattr(self, "_study_cards", [])
+        if not cards:
+            self.card_title_lbl.configure(text="❓ Tarjeta de Repaso", text_color=C["accent"])
+            self.card_body_lbl.configure(text="Selecciona o genera una adaptación con la plantilla 'Tarjetas de Repaso' para visualizar tus tarjetas interactivas de estudio.")
+            self.card_idx_lbl.configure(text="0 / 0")
+            return
+
+        self._card_idx = max(0, min(getattr(self, "_card_idx", 0), len(cards) - 1))
+        front, back = cards[self._card_idx]
+        self.card_idx_lbl.configure(text=f"{self._card_idx + 1} / {len(cards)}")
+
+        if getattr(self, "_card_flipped", False):
+            self.card_title_lbl.configure(text="💡 Respuesta / Definición", text_color=C["ok"])
+            self.card_body_lbl.configure(text=back)
+            if hasattr(self, "bflip_card"):
+                self.bflip_card.configure(text="↩ Ver Pregunta")
+        else:
+            self.card_title_lbl.configure(text="❓ Pregunta / Concepto", text_color=C["accent"])
+            self.card_body_lbl.configure(text=front)
+            if hasattr(self, "bflip_card"):
+                self.bflip_card.configure(text="🔄 Ver Respuesta")
+
+    def _flip_card(self):
+        self._card_flipped = not getattr(self, "_card_flipped", False)
+        self._render_current_card()
+
+    def _prev_card(self):
+        cards = getattr(self, "_study_cards", [])
+        if cards:
+            self._card_idx = (getattr(self, "_card_idx", 0) - 1) % len(cards)
+            self._card_flipped = False
+            self._render_current_card()
+
+    def _next_card(self):
+        cards = getattr(self, "_study_cards", [])
+        if cards:
+            self._card_idx = (getattr(self, "_card_idx", 0) + 1) % len(cards)
+            self._card_flipped = False
+            self._render_current_card()
+
+    def _render_quiz(self):
+        """Muestra las preguntas del quiz interactivo."""
+        if not hasattr(self, "quiz_container"):
+            return
+        for child in list(self.quiz_container.winfo_children()):
+            child.destroy()
+        quiz_items = getattr(self, "_study_quiz", [])
+        if not quiz_items:
+            self._lbl(
+                self.quiz_container,
+                "Genera una adaptación con 'Preguntas de Examen' para resolver el quiz interactivo de tu clase.",
+                font=(self.FB, 11),
+                text_color=C["muted"],
+                wraplength=380,
+            ).pack(pady=24, padx=12)
+            return
+
+        for i, (q, a) in enumerate(quiz_items[:10], 1):
+            qf = self._frame(self.quiz_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"])
+            qf.pack(fill="x", padx=6, pady=4)
+            self._lbl(qf, f"Pregunta {i}: {q}", font=(self.FB, 11, "bold"), text_color=C["text"], wraplength=360, justify="left").pack(anchor="w", padx=10, pady=(8, 4))
+            albl = self._lbl(qf, f"💡 Respuesta: {a}", font=(self.FB, 10), text_color=C["ok"], wraplength=360, justify="left")
+            albl.pack(anchor="w", padx=10, pady=(0, 6))
+
+    def _render_glossary(self):
+        """Muestra los terminos del glosario extraido."""
+        if not hasattr(self, "glossary_container"):
+            return
+        for child in list(self.glossary_container.winfo_children()):
+            child.destroy()
+        glossary_items = getattr(self, "_study_glossary", [])
+        if not glossary_items:
+            self._lbl(
+                self.glossary_container,
+                "Genera un 'Glosario' para consultar los términos clave y conceptos fundamentales de la materia.",
+                font=(self.FB, 11),
+                text_color=C["muted"],
+                wraplength=380,
+            ).pack(pady=24, padx=12)
+            return
+
+        for term, defn in glossary_items[:15]:
+            gf = self._frame(self.glossary_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"])
+            gf.pack(fill="x", padx=6, pady=4)
+            self._lbl(gf, f"📌 {term}", font=(self.FB, 11, "bold"), text_color=C["accent"]).pack(anchor="w", padx=10, pady=(6, 2))
+            self._lbl(gf, defn, font=(self.FB, 10), text_color=C["text"], wraplength=360, justify="left").pack(anchor="w", padx=10, pady=(0, 6))
 
     def _save_adaptation(self):
         """Metodo interno: save adaptation."""
@@ -4276,6 +4566,136 @@ CONSEJOS:
         except Exception as e:
             self._msg("error", "Error DOCX", str(e))
 
+    def _export_markdown(self):
+        """Exporta la clase actual a formato Markdown (.md) compatible con Obsidian/Notion."""
+        if not self.last_text:
+            self._msg("warning", "Sin transcripcion", "Primero transcribe un audio.")
+            return
+
+        adapt_text = ""
+        try:
+            adapt_text = self.adapt_txt.get("1.0", "end").strip()
+        except Exception:
+            pass
+
+        fp = filedialog.asksaveasfilename(
+            defaultextension=".md",
+            filetypes=[("Markdown", "*.md"), ("Texto", "*.txt")],
+            initialdir=OUTPUT_DIR,
+            initialfile=f"clase_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+        )
+        if not fp:
+            return
+
+        try:
+            from export_utils import export_markdown, validate_export_path
+
+            fp = validate_export_path(fp, allowed_dir=OUTPUT_DIR)
+            md_content = export_markdown(
+                transcription_text=self.last_text,
+                segments=getattr(self, "last_segments", None),
+                adapt_text=adapt_text,
+                metadata={"model": getattr(self, "last_model", "Whisper"), "app_ver": APP_VER},
+            )
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write(md_content)
+
+            self._set_step(4)
+            self._show_toast("Markdown exportado exitosamente", kind="ok")
+            self.q.put(("log", f"Markdown exportado a {os.path.basename(fp)}\n"))
+        except Exception as e:
+            self._msg("error", "Error Markdown", str(e))
+
+    def _export_anki(self):
+        """Exporta tarjetas de memorización para Anki (.txt / TSV importable)."""
+        if not self.last_text:
+            self._msg("warning", "Sin transcripcion", "Primero transcribe un audio.")
+            return
+
+        adapt_text = ""
+        try:
+            adapt_text = self.adapt_txt.get("1.0", "end").strip()
+        except Exception:
+            pass
+
+        fp = filedialog.asksaveasfilename(
+            defaultextension=".txt",
+            filetypes=[("Tarjetas Anki (TSV)", "*.txt"), ("Todos los archivos", "*.*")],
+            initialdir=OUTPUT_DIR,
+            initialfile=f"anki_cards_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
+        )
+        if not fp:
+            return
+
+        try:
+            from export_utils import export_anki_flashcards, validate_export_path
+
+            fp = validate_export_path(fp, allowed_dir=OUTPUT_DIR)
+            cards_content = export_anki_flashcards(
+                adapt_text=adapt_text,
+                transcription_text=self.last_text,
+            )
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write(cards_content)
+
+            self._set_step(4)
+            self._show_toast("Tarjetas Anki exportadas exitosamente", kind="ok")
+            self.q.put(("log", f"Tarjetas Anki exportadas a {os.path.basename(fp)}\n"))
+        except Exception as e:
+            self._msg("error", "Error Anki", str(e))
+
+    @staticmethod
+    def _parse_timestamp_to_seconds(text: str) -> float | None:
+        """Extrae segundos a partir de marcas de tiempo como [MM:SS] o [HH:MM:SS]."""
+        m = re.search(r"\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?", text)
+        if not m:
+            return None
+        parts = [int(p) for p in m.groups() if p is not None]
+        if len(parts) == 3:
+            return float(parts[0] * 3600 + parts[1] * 60 + parts[2])
+        elif len(parts) == 2:
+            return float(parts[0] * 60 + parts[1])
+        return None
+
+    def _play_from_timestamp(self, seconds: float):
+        """Reproduce el audio de la clase a partir del segundo indicado."""
+        audio_file = getattr(self, "last_path", None) or getattr(self, "sel", None)
+        if not audio_file or not os.path.exists(audio_file):
+            self._show_toast("Audio original no disponible para reproducción", kind="warn")
+            return
+
+        def _worker():
+            try:
+                import scipy.io.wavfile as wav
+                import sounddevice as sd
+
+                sr, data = wav.read(audio_file)
+                start_sample = max(0, int(seconds * sr))
+                if start_sample < len(data):
+                    sd.stop()
+                    sd.play(data[start_sample:], sr)
+                    mm = int(seconds // 60)
+                    ss = int(seconds % 60)
+                    self._show_toast(f"Reproduciendo desde {mm:02d}:{ss:02d}", kind="ok")
+                else:
+                    self._show_toast("Marca de tiempo fuera de rango", kind="warn")
+            except Exception as exc:
+                self._show_toast(f"Error reproduciendo audio: {exc}", kind="err")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_transcript_double_click(self, event):
+        """Manejador de evento de doble clic en transcripción para sincronización audio-texto."""
+        try:
+            line_idx = self.txt.index(f"@{event.x},{event.y} linestart")
+            line_end = self.txt.index(f"@{event.x},{event.y} lineend")
+            line_text = self.txt.get(line_idx, line_end)
+            sec = self._parse_timestamp_to_seconds(line_text)
+            if sec is not None:
+                self._play_from_timestamp(sec)
+        except Exception:
+            pass
+
     def _cancel(self):
         """Cancela la operacion en curso."""
         self.cancel = True
@@ -4380,6 +4800,10 @@ CONSEJOS:
         self.bts.configure(state="normal")
         self.bpdf.configure(state="normal")
         self.bdocx.configure(state="normal")
+        if hasattr(self, "bmd"):
+            self.bmd.configure(state="normal")
+        if hasattr(self, "banki"):
+            self.banki.configure(state="normal")
         self.bdocs.configure(state="normal" if _gdocs_importable() else "disabled")
         self.bcancel.configure(state="disabled")
         self._enable_adapt_buttons()
@@ -4391,7 +4815,12 @@ CONSEJOS:
         self._show_toast("Grabación lista")
 
     def _handle_model_ready(self, d):
-        ready_txt = "Parakeet TDT listo" if "parakeet" in str(d).lower() else f"Whisper {d} listo"
+        name = "Parakeet TDT" if "parakeet" in str(d).lower() else f"Whisper {d}"
+        ready_txt = (
+            self.t("model_ready", model=name)
+            if hasattr(self, "t")
+            else f"{name} listo"
+        )
         self._cfg_lbl(self.lmodel, ready_txt, C["ok"])
         if getattr(self, "_pending_trans", None):
             ts, aa = self._pending_trans
@@ -4399,9 +4828,14 @@ CONSEJOS:
             self._pending_after = self.after(150, lambda ts=ts, aa=aa: self._starttrans(ts, aa))
 
     def _handle_model_downloading(self, d):
-        self._cfg_lbl(self.lmodel, f"Descargando: {d}", C["warn"])
+        down_txt = (
+            self.t("model_downloading", model=str(d))
+            if hasattr(self, "t")
+            else f"Descargando: {d}"
+        )
+        self._cfg_lbl(self.lmodel, down_txt, C["warn"])
         if hasattr(self, "lprog"):
-            self.lprog.configure(text=f"Descargando modelo: {d}", text_color=C["warn"])
+            self.lprog.configure(text=down_txt, text_color=C["warn"])
 
     def _handle_rec_error(self, d):
         self.recording = False
@@ -4409,9 +4843,16 @@ CONSEJOS:
         self._stop_done = False
         try:
             self.bstop.pack_forget()
-            self.brec.pack(side="left", padx=(18, 12), pady=16, before=self.btr)
+            if hasattr(self, "lrec_timer") and self.brec.master == self.lrec_timer.master:
+                self.brec.pack(side="left", padx=(16, 6), pady=10, before=self.lrec_timer)
+            elif hasattr(self, "btr") and self.brec.master == self.btr.master:
+                self.brec.pack(side="left", padx=(18, 12), pady=16, before=self.btr)
+            else:
+                self.brec.pack(side="left", padx=(16, 6), pady=10)
             self.lstatus.configure(text=f"Error en microfono: {str(d)[:30]}", text_color=C["err"])
             self.ltime.configure(text="")
+            if hasattr(self, "lrec_timer"):
+                self.lrec_timer.configure(text="00:00")
             self._show_toast(f"Error de captura: {str(d)[:40]}", kind="err")
         except Exception:
             pass
@@ -4734,16 +5175,113 @@ CONSEJOS:
             pass
 
     def _settxt(self, t):
-        """Metodo interno: settxt."""
+        """Metodo interno: settxt con formato enriquecido de parrafos y chips de tiempo."""
         self.txt.configure(state="normal")
         self.txt.delete("1.0", "end")
-        hdr = "=" * 55 + "\n  TRANSCRIPCION:\n" + "=" * 55 + "\n\n"
-        self.txt.insert("end", hdr)
-        self.txt.tag_add("head", "1.0", "end-1c")
-        self.txt.insert("end", t + "\n\n" + "=" * 55 + "\n")
-        self.txt.see("end")
+
+        # Tags de estilo enriquecido
+        self.txt.tag_configure("head", foreground=C["accent"], font=(self.FM, 11, "bold"))
+        self.txt.tag_configure("ts", foreground=C["ok"], font=(self.FM, 10, "bold"))
+        self.txt.tag_configure("concept", foreground=C["accent"], font=(self.FM, 11, "bold"))
+        self.txt.tag_configure("dialogue", foreground=C["text"], font=(self.FM, 11))
+
+        hdr = "=" * 55 + "\n  TRANSCRIPCIÓN:\n" + "=" * 55 + "\n\n"
+        self.txt.insert("end", hdr, "head")
+
+        import re
+        lines = t.split("\n")
+        ts_pattern = re.compile(r"(\[(\d{1,2}:)?\d{1,2}:\d{2}(?:\s*-\s*(\d{1,2}:)?\d{1,2}:\d{2})?\])")
+
+        for line in lines:
+            line_str = line.strip()
+            if not line_str:
+                self.txt.insert("end", "\n")
+                continue
+
+            match = ts_pattern.search(line_str)
+            if match:
+                ts_chip = match.group(1)
+                rest = line_str.replace(ts_chip, "", 1).strip()
+                self.txt.insert("end", f"⏱ {ts_chip} ", "ts")
+                self.txt.insert("end", f"{rest}\n\n", "dialogue")
+            else:
+                self.txt.insert("end", f"{line_str}\n\n", "dialogue")
+
+        self.txt.insert("end", "=" * 55 + "\n", "head")
+        self.txt.see("1.0")
         self.txt.configure(state="disabled")
         self._txt_yscroll(self.txt.yview()[0])
+
+    def _show_transcript_context_menu(self, event):
+        """Muestra menú contextual con micro-acciones para el párrafo seleccionado."""
+        try:
+            line_idx = self.txt.index(f"@{event.x},{event.y} linestart")
+            line_end = self.txt.index(f"@{event.x},{event.y} lineend")
+            paragraph_text = self.txt.get(line_idx, line_end).strip()
+            if not paragraph_text:
+                return
+
+            menu = tk.Menu(
+                self,
+                tearoff=0,
+                bg=C["card"],
+                fg=C["text"],
+                activebackground=C["accent"],
+                activeforeground=_btn_text_color(C["accent"]),
+            )
+
+            # Buscar si tiene timestamp
+            sec = self._parse_timestamp_to_seconds(paragraph_text)
+            if sec is not None:
+                mm = int(sec // 60)
+                ss = int(sec % 60)
+                menu.add_command(
+                    label=f"🔊 Reproducir desde {mm:02d}:{ss:02d}",
+                    command=lambda s=sec: self._play_from_timestamp(s),
+                )
+                menu.add_separator()
+
+            menu.add_command(
+                label="📋 Copiar este párrafo",
+                command=lambda p=paragraph_text: self._copy_paragraph(p),
+            )
+
+            # Opción para convertir párrafo en tarjeta de estudio
+            menu.add_command(
+                label="🗂️ Crear tarjeta de estudio",
+                command=lambda p=paragraph_text: self._create_card_from_text(p),
+            )
+
+            menu.post(event.x_root, event.y_root)
+        except Exception:
+            pass
+
+    def _copy_paragraph(self, text: str):
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+            self._show_toast("Párrafo copiado", kind="ok")
+        except Exception:
+            pass
+
+    def _create_card_from_text(self, text: str):
+        try:
+            clean = text.replace("⏱", "").strip()
+            if ":" in clean:
+                f, b = clean.split(":", 1)
+            else:
+                f, b = "Concepto de la Clase", clean
+            cards = getattr(self, "_study_cards", [])
+            cards.append((f.strip(), b.strip()))
+            self._study_cards = cards
+            self._card_idx = len(cards) - 1
+            self._card_flipped = False
+            self._render_current_card()
+            if hasattr(self, "study_tabs"):
+                self.study_tabs.set("🗂️ Tarjetas")
+            self._show_toast("Tarjeta de estudio creada", kind="ok")
+        except Exception:
+            pass
 
     def _clear_live(self):
         """Quita el resaltado dorado en vivo al terminar/cancelar la transcripcion."""

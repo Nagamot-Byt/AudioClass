@@ -1,6 +1,8 @@
 # AudioClass v9.1 - Dependencias pinned para reproducibilidad
 # Actualizado: 2026-08-20
 
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 # UI
 customtkinter==6.0.0
 
@@ -19,6 +21,7 @@ soundfile>=0.12.0
 
 # Exportacion
 fpdf2==2.8.7
+pypdf>=5.0.0
 matplotlib==3.11.1
 
 # API / Red

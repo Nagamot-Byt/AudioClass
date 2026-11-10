@@ -33,6 +33,9 @@ from scipy.io import wavfile
 
 # ── Stubs de torch y whisper (sin dependencias reales) ──────────────────────
 class _FakeTorch:
+    class Tensor:
+        pass
+
     @staticmethod
     def get_num_threads():
         return 1

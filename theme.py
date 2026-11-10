@@ -77,7 +77,7 @@ def btn_text_color(bg):
 
 
 def resolve_fonts():
-    """Resuelve fuentes del sistema (head, body, mono) disponibles."""
+    """Resuelve fuentes del sistema (head, body, mono) disponibles con estética moderna."""
     import tkinter.font as tkfont
 
     try:
@@ -85,12 +85,52 @@ def resolve_fonts():
     except Exception:
         fams = set()
     head = next(
-        (f for f in ("Merriweather", "Georgia", "Cambria", "Times New Roman") if f in fams),
+        (
+            f
+            for f in (
+                "Inter Display",
+                "Inter",
+                "Segoe UI Variable Display",
+                "Segoe UI",
+                "Roboto",
+                "Montserrat",
+                "Ubuntu",
+                "DejaVu Sans",
+            )
+            if f in fams
+        ),
         "Segoe UI",
     )
-    body = next((f for f in ("Inter", "Segoe UI", "Tahoma") if f in fams), "Segoe UI")
+    body = next(
+        (
+            f
+            for f in (
+                "Inter",
+                "Segoe UI Variable Text",
+                "Segoe UI",
+                "Roboto",
+                "Ubuntu",
+                "DejaVu Sans",
+                "Tahoma",
+            )
+            if f in fams
+        ),
+        "Segoe UI",
+    )
     mono = next(
-        (f for f in ("Source Code Pro", "Consolas", "Courier New") if f in fams),
+        (
+            f
+            for f in (
+                "Fira Code",
+                "JetBrains Mono",
+                "Cascadia Code",
+                "Source Code Pro",
+                "Consolas",
+                "DejaVu Sans Mono",
+                "Courier New",
+            )
+            if f in fams
+        ),
         "Consolas",
     )
     return head, body, mono

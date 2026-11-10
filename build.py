@@ -120,9 +120,9 @@ def check_prerequisites():
     return models_ok
 
 
-def download_models():
-    """Descarga modelos whisper tiny + base."""
-    log("\n[1/4] Descargando modelos whisper...", "bold")
+def download_models(include_parakeet: bool = False):
+    """Descarga modelos whisper tiny + base (y opcionalmente parakeet)."""
+    log("\n[1/4] Descargando modelos requeridos...", "bold")
 
     cache_dir = ROOT / "models"
     cache_dir.mkdir(exist_ok=True)
@@ -152,6 +152,17 @@ def download_models():
                 '"',
                 check=False,
             )
+
+    if include_parakeet:
+        log("  Descargando Parakeet TDT INT8 vía ModelManager...", "blue")
+        run(
+            f'"{PY}" -c "'
+            "from services.model_manager import get_default_model_manager; "
+            "mgr = get_default_model_manager(); "
+            'mgr.ensure_model(\\"parakeet-tdt-0.6b-v3\\")'
+            '"',
+            check=False,
+        )
 
     log("Modelos listos", "green")
 
@@ -416,6 +427,7 @@ def main():
     parser.add_argument("--appimage", action="store_true", help="Solo AppImage (Linux)")
     parser.add_argument("--app", action="store_true", help="Solo .app bundle (macOS)")
     parser.add_argument("--skip-models", action="store_true", help="No descargar modelos")
+    parser.add_argument("--include-parakeet", action="store_true", help="Descargar y pre-empaquetar Parakeet TDT INT8")
     parser.add_argument("--skip-tests", action="store_true", help="No ejecutar selftest")
     args = parser.parse_args()
 
@@ -426,9 +438,9 @@ def main():
     # Verificar prerequisitos
     models_ok = check_prerequisites()
 
-    # Descargar modelos si faltan
-    if not args.skip_models and not models_ok:
-        download_models()
+    # Descargar modelos si faltan o si se solicitó explícitamente Parakeet
+    if not args.skip_models and (not models_ok or args.include_parakeet):
+        download_models(include_parakeet=args.include_parakeet)
 
     # Build
     exe_path = None

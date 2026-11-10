@@ -69,6 +69,11 @@ def _dismiss_toasts(app):
         except Exception:
             pass
         app._toast_after = None
+    if hasattr(app, "_stop_pulse_rec"):
+        try:
+            app._stop_pulse_rec()
+        except Exception:
+            pass
 
 
 def run_theme(app, dark, scope=None):

@@ -1,5 +1,73 @@
 # Changelog
 
+## [9.2.1] - 2026-11-03
+
+### Added
+- **Rediseño Integral de la Interfaz (3 Pares de Mejoras)**:
+  - **Par 1 (Workspace Split & Cápsula Hero)**:
+    - Espacio de trabajo dividido en 2 columnas paralelas de estudio (izquierda: Transcripción interactiva; derecha: Canvas Study Hub de IA), eliminando scroll vertical infinito y permitiendo lectura simultánea de notas y audio.
+    - Cápsula central de grabación con botón `● REC` destacado, cronómetro digital `00:00` en vivo, botón `■ Detener` y separación visual del toolbar de exportación.
+  - **Par 2 (Visualizador Moderno & Study Hub con Pestañas)**:
+    - Visualizador de espectro de audio en tiempo real estilizado y sin bordes rígidos, con soporte de reproducción y scrub interactivo en barras.
+    - Asistente de estudio organizado en pestañas funcionales (`📝 Apuntes`, `🗂️ Tarjetas`, `❓ Quiz`, `📖 Glosario`), con visor interactivo de tarjetas Anki con animación de giro front/back y selector de preguntas.
+  - **Par 3 (Diálogos con Chips & Empty States Humanizados)**:
+    - Formateo inteligente de párrafos con chips de tiempo `⏱ [MM:SS]` coloreados por tema y menú contextual de clic derecho para seek, copia rápida y generación de tarjetas al vuelo.
+    - Empty states cercanos y motivadores con iconografía en biblioteca vacía y mensajes humanizados en notificaciones toast.
+- **Exportador a Markdown Académico (.md)**:
+  - Formato enriquecido con YAML frontmatter (`title`, `date`, `model`, `tags`) compatible con Obsidian, Notion y Logseq.
+  - Bloques callout y lista cronológica de segmentos con marcas de tiempo `[MM:SS]`.
+- **Generador de Tarjetas de Estudio para Anki**:
+  - Exportación automática a formato TSV compatible con importación directa en Anki.
+  - Detección y extracción inteligente de preguntas/respuestas, conceptos y definiciones clave a partir del análisis académico.
+- **Sincronización Interactiva Audio-Texto (Seek)**:
+  - Doble clic sobre marcas de tiempo en el visor de transcripción para saltar instantáneamente la reproducción del audio original al segundo exacto.
+- **Nuevos Proveedores de IA (DeepSeek & Groq)**:
+  - Implementación de `DeepSeekAdaptationEngine` para modelos `deepseek-chat` (V3) y `deepseek-reasoner` (R1).
+  - Implementación de `GroqAdaptationEngine` con inferencia ultrarrápida LPU (`llama-3.3-70b-versatile`, `mixtral-8x7b-32768`).
+  - Cifrado automático de API keys (`deepseek_api_key`, `groq_api_key`) con DPAPI / AES-256-GCM.
+- **Suite de Pruebas Académicas (`test_academic_exports.py`)**:
+  - 10 pruebas unitarias cubriendo exportación Markdown, mazos Anki, parser de timestamps, DeepSeek/Groq y paridad de idiomas.
+
+### Fixed
+- **Normalización Integral de i18n**:
+  - Reestructuración de `locales/pt.json` a esquema plano idéntico a `es.json` y `en.json`, garantizando el 100% de cobertura en portugués brasileño.
+- **Paridad y Sincronización de CI**:
+  - Corrección del `Guard: pasos de CI == suite de run_ci_suite.py` en `.github/workflows/ci.yml`, alineando los 27 pasos automatizados.
+- **Limpieza de Linter**:
+  - Corrección de ordenación de imports e `__all__` en `ui_qt/qt_compat.py`.
+
+## [9.2.0] - 2026-10-31
+
+### Added
+- **NVIDIA Parakeet TDT 0.6B INT8 Engine**:
+  - Motor de transcripción local ultrarrápido (`SherpaParakeetEngine`) basado en Transducer cuantizado en INT8.
+  - Velocidad de inferencia hasta 10x tiempo real en CPU estándar sin requerir GPU dedicada.
+  - Soporte de ventana con overlap para transcripción continua fluida en clases magistrales.
+- **`ModelManager` Centralizado (`services/model_manager.py`)**:
+  - Descargas reanudables automáticas mediante cabeceras HTTP `Range` (`bytes={offset}-`).
+  - Verificación criptográfica estricta SHA-256 previa a la instalación de modelos.
+  - Búsqueda y resolución de modelos en jerarquía unificada (`sys._MEIPASS` $\rightarrow$ rutas de desarrollo $\rightarrow$ `~/.cache/audioclass/models/`).
+  - Métodos de telemetría de disco (`get_storage_summary`) y limpieza segura de caché (`clean_cache`).
+- **Gestión de Ciclo de Vida y Memoria VRAM/RAM (ADR-011)**:
+  - Métodos `unload()` en motores de transcripción (`LocalWhisperEngine` y `SherpaParakeetEngine`).
+  - Monitor de inactividad que libera recursos de memoria tras 5 minutos de reposo.
+  - Liberación inmediata de memoria al conmutar entre motores local, Parakeet o nube.
+  - Reactivación transparente bajo demanda al solicitar una nueva transcripción.
+- **Motor de Diagnóstico y Reparación de Micrófono (`mic_troubleshooter.py`)**:
+  - Detección de zumbidos de línea eléctrica (50/60 Hz), silencio digital y clipping/saturación.
+  - Filtrado correctivo automático y asistente guiado para el usuario.
+- **Ampliación de Internacionalización (i18n)**:
+  - Nuevas claves en `locales/es.json`, `locales/en.json` y `locales/pt.json` para estado de descargas, control de memoria y gestión de almacenamiento.
+  - Integración en la interfaz de configuración (`config_dialog.py`).
+- **Mejoras en Empaquetado PyInstaller y `build.py`**:
+  - Inclusión de `services.model_manager` en `hiddenimports` en todas las especificaciones (`.spec`).
+  - Inclusión de modelos empaquetados y todos los catálogos i18n en los bundles portables.
+  - Soporte para la bandera `--include-parakeet` en el orquestador de compilación.
+
+### Testing & CI
+- Integración de `test_model_manager.py` (15 pruebas unitarias) en `run_ci_suite.py`.
+- Suite integral consolidada en 25 de 25 pruebas pasando exitosamente al 100%.
+
 ## [9.1.2] - 2026-08-24
 
 ### Security
