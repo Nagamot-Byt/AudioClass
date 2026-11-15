@@ -64,6 +64,16 @@ def mic_device_id_for(config):
             return int(dev)
         except (ValueError, TypeError):
             pass
+        # Manejo de 'default' o 'predeterminado'
+        if dev.lower() in ("default", "predeterminado", "predeterminado del sistema"):
+            if sd is not None:
+                try:
+                    d = sd.default.device[0]
+                    if d is not None and d >= 0:
+                        return int(d)
+                except Exception:
+                    pass
+            return 0
         # Buscar por nombre en los dispositivos disponibles
         if sd is not None:
             try:
@@ -97,32 +107,35 @@ class RecordingMixin:
         self.recording = True. Maneja consentimiento, streaming a
         disco y actualizacion de UI.
         """
-        # Consentimiento obligatorio
-        if not self.config.get("rec_consent_ack", False):
-            if not self._prompt_rec_consent():
-                try:
-                    self.lstatus.configure(text="Listo")
-                except Exception:
-                    pass
-                return
-            self.config["rec_consent_ack"] = True
-            from config_manager import save_config
+        if not hasattr(self, "_rec_state_lock"):
+            self._rec_state_lock = threading.RLock()
+        with self._rec_state_lock:
+            # Consentimiento obligatorio
+            if not self.config.get("rec_consent_ack", False):
+                if not self._prompt_rec_consent():
+                    try:
+                        self.lstatus.configure(text="Listo")
+                    except Exception:
+                        pass
+                    return
+                self.config["rec_consent_ack"] = True
+                from config_manager import save_config
 
-            save_config(self.config)
+                save_config(self.config)
 
-        self.recording = True
-        self.stop_ev.clear()
-        self._stop_done = False
-        if not hasattr(self, "buffer_lock"):
-            self.buffer_lock = threading.Lock()
-        with self.buffer_lock:
-            self.buffer = []
-        self._audio_overflows = 0
-        self.vu_clips = 0
-        self.vu_low = 0
-        self.vu_rms_hist = []
-        self.vu_static = False
-        self.vu_rms_hist_full = []
+            self.recording = True
+            self.stop_ev.clear()
+            self._stop_done = False
+            if not hasattr(self, "buffer_lock"):
+                self.buffer_lock = threading.Lock()
+            with self.buffer_lock:
+                self.buffer = []
+            self._audio_overflows = 0
+            self.vu_clips = 0
+            self.vu_low = 0
+            self.vu_rms_hist = []
+            self.vu_static = False
+            self.vu_rms_hist_full = []
 
         # Streaming a disco: archivo temporal .raw (float32)
         try:
@@ -201,11 +214,14 @@ class RecordingMixin:
         Un doble clic en 'Detener' no lanza dos _procsave en paralelo.
         Espera a que el flusher termine antes de decidir si hubo audio.
         """
-        if getattr(self, "_stop_done", False):
-            return
-        self._stop_done = True
-        self.recording = False
-        self.stop_ev.set()
+        if not hasattr(self, "_rec_state_lock"):
+            self._rec_state_lock = threading.RLock()
+        with self._rec_state_lock:
+            if getattr(self, "_stop_done", False):
+                return
+            self._stop_done = True
+            self.recording = False
+            self.stop_ev.set()
 
         # Proteger la UI
         try:

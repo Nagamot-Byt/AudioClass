@@ -95,7 +95,7 @@ class TestI18nSystem(unittest.TestCase):
         self.assertEqual(i18n.t("engine_parakeet"), "NVIDIA Parakeet TDT (0.6B INT8)")
 
     def test_recommend_transcription_engine(self):
-        from audioclass_core import recommend_transcription_engine, _total_ram_mb, _free_ram_mb
+        from audioclass_core import _free_ram_mb, _total_ram_mb, recommend_transcription_engine
 
         rec = recommend_transcription_engine()
         self.assertIn("engine", rec)
@@ -108,7 +108,6 @@ class TestI18nSystem(unittest.TestCase):
         free_ram = _free_ram_mb()
         if free_ram is not None:
             self.assertGreater(free_ram, 0)
-
 
 
 if __name__ == "__main__":

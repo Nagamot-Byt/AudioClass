@@ -35,8 +35,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Instalar ruff
-        run: pip install --quiet ruff
+      - name: Instalar ruff y mypy
+        run: pip install --quiet ruff mypy
       - name: Ruff lint
         run: |
           ruff check . --select E,W,F,I,N,UP,B \
@@ -66,7 +66,8 @@ jobs:
       - name: Validar version del tag (si aplica)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          TAG="${{ github.ref_name }}".lstrip('v')
+          TAG="${{ github.ref_name }}"
+          TAG="${TAG#v}"
           python3 validate_changelog.py --version "$TAG"
 
   compile:
@@ -114,11 +115,11 @@ jobs:
           pip install --quiet faster-whisper
       - name: Instalar dependencias de sistema (xvfb para GUI + PortAudio para sounddevice)
         run: |
-          command -v xvfb-run >/dev/null || sudo apt-get install -y xvfb >/dev/null 2>&1
-          sudo apt-get install -y libportaudio2 libsndfile1 >/dev/null 2>&1 || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libportaudio2 libsndfile1
       - name: Preflight (GUI + faster_whisper importables)
+        shell: python
         run: |
-          python - <<'EOF'
           import sys
           missing = []
           for m in ("tkinter", "customtkinter", "matplotlib", "pypdf", "faster_whisper", "sounddevice"):
@@ -131,17 +132,15 @@ jobs:
               print(*missing, sep="\n")
               sys.exit(1)
           print("PREFLIGHT_OK")
-          EOF
       - name: Descargar modelos whisper (tiny/base) a cache y models/tiny.pt
+        shell: python
         run: |
-          python - <<'EOF'
           import os, shutil, whisper
           for name in ("tiny", "base"):
               whisper.load_model(name)
           os.makedirs("models", exist_ok=True)
           shutil.copy(os.path.expanduser("~/.cache/whisper/tiny.pt"), "models/tiny.pt")
           print("MODELS_READY")
-          EOF
       - name: Fixtures de voz (prueba_voz_es.wav / tts_clase.wav)
         run: |
           if [ -f tts_clase.wav ] && [ ! -f prueba_voz_es.wav ]; then cp tts_clase.wav prueba_voz_es.wav; fi
@@ -149,8 +148,8 @@ jobs:
           ls -la prueba_voz_es.wav tts_clase.wav 2>/dev/null \
             || echo "AVISO: sin fixture de voz en el repo: test_stress fallara y el benchmark saltara"
       - name: "Guard: pasos de CI == suite de run_ci_suite.py"
+        shell: python
         run: |
-          python - <<'EOF'
           import re, subprocess, sys
           txt = open(".github/workflows/ci.yml", encoding="utf-8").read()
           steps = sorted(set(re.findall(r"python -u run_ci_suite\.py (\w+)", txt)))
@@ -165,7 +164,6 @@ jobs:
               print("  en ci.yml:", steps)
               print("  en suite :", suite)
               sys.exit(1)
-          EOF
       # ── Pasos nombrados por test ───────────────────────────────────────────
       # Cada paso ejecuta el driver en modo test único: la lógica (patrón de
       # éxito, timeout, xvfb automático para GUI) vive SOLO en run_ci_suite.py.
@@ -248,7 +246,8 @@ jobs:
           pip install --quiet openai-whisper
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet faster-whisper
-          sudo apt-get install -y libportaudio2 libsndfile1 >/dev/null 2>&1 || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libportaudio2 libsndfile1
       - name: Ejecutar tests con cobertura
         run: |
           python -m pytest test_core_units.py test_config_manager.py \
@@ -323,7 +322,8 @@ jobs:
         run: |
           pip install --quiet numpy scipy sounddevice customtkinter requests \
             psutil pyyaml pytest
-          sudo apt-get install -y libportaudio2 >/dev/null 2>&1 || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libportaudio2 libsndfile1
       - name: Ejecutar tests de seguridad y auditoria
         run: |
           python -m pytest test_security_audit.py test_integration_mocks.py -v

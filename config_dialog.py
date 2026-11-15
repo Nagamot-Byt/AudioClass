@@ -138,6 +138,7 @@ class ConfigDialogMixin:
         cfg_local_model = ctk.StringVar(value=self.config.get("local_model", "base"))
 
         from audioclass_core import recommend_transcription_engine
+
         rec = recommend_transcription_engine()
         rec_engine = rec.get("engine", "local")
         rec_model = rec.get("model", "base")
@@ -186,9 +187,20 @@ class ConfigDialogMixin:
             ("parakeet", f"Parakeet TDT (En tu PC · Ultra-rápido en CPU{parakeet_tag})"),
             ("cloud", "Google Colab (En la nube · Requiere URL de Colab configurada abajo)"),
         ):
-            rb = ctk.CTkRadioButton(
-                eng_row, text=lbl, variable=cfg_trans_mode, value=val, font=(self.FB, 11), text_color=C["text"]
-            )
+            if CTK:
+                rb = ctk.CTkRadioButton(
+                    eng_row, text=lbl, variable=cfg_trans_mode, value=val, font=(self.FB, 11), text_color=C["text"]
+                )
+            else:
+                rb = tk.Radiobutton(
+                    eng_row,
+                    text=lbl,
+                    variable=cfg_trans_mode,
+                    value=val,
+                    font=(self.FB, 11),
+                    fg=C["text"],
+                    bg=C["card"],
+                )
             rb.pack(anchor="w", pady=3)
             self._themeable.append(("label", rb, "text"))
 
@@ -229,9 +241,20 @@ class ConfigDialogMixin:
         prov_row = self._frame(f1, fg_color="transparent")
         prov_row.pack(anchor="w", padx=15, pady=(0, 8))
         for val, lbl in (("gemini", "Gemini (Google)"), ("openai", "OpenAI (GPT)"), ("ollama", "Ollama (IA Local)")):
-            rb = ctk.CTkRadioButton(
-                prov_row, text=lbl, variable=adapt_provider, value=val, font=(self.FB, 11), text_color=C["text"]
-            )
+            if CTK:
+                rb = ctk.CTkRadioButton(
+                    prov_row, text=lbl, variable=adapt_provider, value=val, font=(self.FB, 11), text_color=C["text"]
+                )
+            else:
+                rb = tk.Radiobutton(
+                    prov_row,
+                    text=lbl,
+                    variable=adapt_provider,
+                    value=val,
+                    font=(self.FB, 11),
+                    fg=C["text"],
+                    bg=C["card"],
+                )
             rb.pack(side="left", padx=(0, 15))
             self._themeable.append(("label", rb, "text"))
 
@@ -297,9 +320,14 @@ class ConfigDialogMixin:
         omod_row = self._frame(f1o, fg_color="transparent")
         omod_row.pack(anchor="w", pady=(0, 4))
         for val, lbl in (("mini", "GPT-4o mini"), ("gpt4o", "GPT-4o")):
-            rb = ctk.CTkRadioButton(
-                omod_row, text=lbl, variable=openai_model, value=val, font=(self.FB, 11), text_color=C["text"]
-            )
+            if CTK:
+                rb = ctk.CTkRadioButton(
+                    omod_row, text=lbl, variable=openai_model, value=val, font=(self.FB, 11), text_color=C["text"]
+                )
+            else:
+                rb = tk.Radiobutton(
+                    omod_row, text=lbl, variable=openai_model, value=val, font=(self.FB, 11), fg=C["text"], bg=C["card"]
+                )
             rb.pack(side="left", padx=(0, 20))
             self._themeable.append(("label", rb, "text"))
         self._lbl(
@@ -609,7 +637,11 @@ class ConfigDialogMixin:
             t_fn = getattr(self, "t", lambda k, **kw: kw.get("default", k))
             lbl_storage = self._lbl(
                 st_row,
-                t_fn("storage_used", size=f"{summary.get('total_size_mb', 0):.1f} MB", default=f"Modelos: {summary.get('total_size_mb', 0):.1f} MB"),
+                t_fn(
+                    "storage_used",
+                    size=f"{summary.get('total_size_mb', 0):.1f} MB",
+                    default=f"Modelos: {summary.get('total_size_mb', 0):.1f} MB",
+                ),
                 font=(self.FB, 11),
             )
             lbl_storage.pack(side="left", padx=(0, 15))

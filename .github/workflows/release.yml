@@ -120,22 +120,22 @@ jobs:
             echo "PARTS=1"
           else
             echo "No split needed (<1GB)"
-            echo "PARTS=0"          fi
+            echo "PARTS=0"
+          fi
       - name: Build AppImage Linux
         run: |
           mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
           cp dist/AudioClass/AudioClass AppDir/usr/bin/AudioClass
           cp LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md AppDir/usr/bin/
-          cat > AppDir/AudioClass.desktop << 'DESKTOP'
-[Desktop Entry]
-Name=AudioClass
-Comment=Grabacion y transcripcion academica con IA
-Exec=AudioClass
-Icon=AudioClass
-Terminal=false
-Type=Application
-Categories=Audio;Education;
-DESKTOP
+          printf '%s\n' \
+            '[Desktop Entry]' \
+            'Name=AudioClass' \
+            'Comment=Grabacion y transcripcion academica con IA' \
+            'Exec=AudioClass' \
+            'Icon=AudioClass' \
+            'Terminal=false' \
+            'Type=Application' \
+            'Categories=Audio;Education;' > AppDir/AudioClass.desktop
           echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#D4AF37"/><text x="32" y="44" text-anchor="middle" font-size="32" font-weight="bold" fill="white">AC</text></svg>' > AppDir/usr/share/icons/hicolor/256x256/apps/AudioClass.svg
           cp AppDir/usr/share/icons/hicolor/256x256/apps/AudioClass.svg AppDir/AudioClass.svg
           curl -sL https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
@@ -190,25 +190,24 @@ DESKTOP
           chmod +x "$APP/Contents/MacOS/AudioClass"
           cp -r dist/AudioClass/* "$APP/Contents/MacOS/"
           # Info.plist
-          cat > "$APP/Contents/Info.plist" << 'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>CFBundleName</key><string>AudioClass</string>
-              <key>CFBundleDisplayName</key><string>AudioClass</string>
-              <key>CFBundleIdentifier</key><string>com.audioclass.app</string>
-              <key>CFBundleVersion</key><string>9.1.0</string>
-              <key>CFBundleShortVersionString</key><string>9.1.0</string>
-              <key>CFBundlePackageType</key><string>APPL</string>
-              <key>CFBundleExecutable</key><string>AudioClass</string>
-              <key>NSHighResolutionCapable</key><true/>
-              <key>NSMicrophoneUsageDescription</key><string>AudioClass necesita acceso al micrófono para grabar clases.</string>
-              <key>LSMinimumSystemVersion</key><string>10.15</string>
-              <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
-          </dict>
-          </plist>
-          PLIST
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0">' \
+            '<dict>' \
+            '    <key>CFBundleName</key><string>AudioClass</string>' \
+            '    <key>CFBundleDisplayName</key><string>AudioClass</string>' \
+            '    <key>CFBundleIdentifier</key><string>com.audioclass.app</string>' \
+            '    <key>CFBundleVersion</key><string>9.1.0</string>' \
+            '    <key>CFBundleShortVersionString</key><string>9.1.0</string>' \
+            '    <key>CFBundlePackageType</key><string>APPL</string>' \
+            '    <key>CFBundleExecutable</key><string>AudioClass</string>' \
+            '    <key>NSHighResolutionCapable</key><true/>' \
+            '    <key>NSMicrophoneUsageDescription</key><string>AudioClass necesita acceso al micrófono para grabar clases.</string>' \
+            '    <key>LSMinimumSystemVersion</key><string>10.15</string>' \
+            '    <key>LSApplicationCategoryType</key><string>public.app-category.education</string>' \
+            '</dict>' \
+            '</plist>' > "$APP/Contents/Info.plist"
           # Icono placeholder
           echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#0F172A"/><text x="32" y="44" text-anchor="middle" font-size="32" font-weight="bold" fill="#60A5FA">AC</text></svg>' > "$APP/Contents/Resources/audioclass.svg"
           # Copiar docs legales
@@ -241,23 +240,22 @@ DESKTOP
 
           # Crear certificado autofirmado
           CERT_CNF=$(mktemp /tmp/cert_XXXXXX.cnf)
-          cat > "$CERT_CNF" << 'CERTCFG'
-          [req]
-          default_bits = 2048
-          prompt = no
-          default_md = sha256
-          distinguished_name = dn
-          x509_extensions = v3_code_signing
-
-          [dn]
-          CN = AudioClass Self-Signed
-          O = AudioClass OSS
-
-          [v3_code_signing]
-          basicConstraints = CA:FALSE
-          keyUsage = digitalSignature
-          extendedKeyUsage = codeSigning
-          CERTCFG
+          printf '%s\n' \
+            '[req]' \
+            'default_bits = 2048' \
+            'prompt = no' \
+            'default_md = sha256' \
+            'distinguished_name = dn' \
+            'x509_extensions = v3_code_signing' \
+            '' \
+            '[dn]' \
+            'CN = AudioClass Self-Signed' \
+            'O = AudioClass OSS' \
+            '' \
+            '[v3_code_signing]' \
+            'basicConstraints = CA:FALSE' \
+            'keyUsage = digitalSignature' \
+            'extendedKeyUsage = codeSigning' > "$CERT_CNF"
 
           openssl req -x509 -newkey rsa:2048 -nodes \
             -keyout /tmp/signing.key -out /tmp/signing.crt \
@@ -316,7 +314,8 @@ DESKTOP
       - uses: actions/checkout@v4
       - name: Validar CHANGELOG.md antes de publicar
         run: |
-          TAG="${{ github.ref_name }}".lstrip('v')
+          TAG="${{ github.ref_name }}"
+          TAG="${TAG#v}"
           python3 validate_changelog.py --version "$TAG"
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -338,12 +337,10 @@ DESKTOP
             gh release delete "$TAG" --yes
           fi
       - name: Generate release notes from CHANGELOG.md
+        shell: python
         run: |
-          TAG="${{ github.ref_name }}"
-          # Extract the section for this tag from CHANGELOG.md
-          python3 - <<'PYEOF'
-          import re, sys
-          tag = "${{ github.ref_name }}".lstrip("v")
+          import os, re
+          tag = os.environ.get("GITHUB_REF_NAME", "").lstrip("v")
           changelog = open("CHANGELOG.md", encoding="utf-8").read()
           # Find the section for this version (e.g., ## [9.1.11] - 2026-08-24)
           pattern = rf"## \[{re.escape(tag)}\].*?(?=## \[|$)"
@@ -356,7 +353,6 @@ DESKTOP
           with open("RELEASE_NOTES.md", "w", encoding="utf-8") as f:
               f.write(notes)
           print(f"Release notes for {tag}: {len(notes)} chars")
-          PYEOF
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

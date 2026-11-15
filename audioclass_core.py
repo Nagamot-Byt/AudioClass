@@ -1169,7 +1169,8 @@ class LocalWhisperEngine(TranscriptionBackend):
                 }
                 if getattr(self, "vad_filter", True):
                     try:
-                        import onnxruntime  # noqa: F401
+                        import onnxruntime
+
                         transcribe_kwargs["vad_filter"] = True
                         transcribe_kwargs["vad_parameters"] = dict(min_silence_duration_ms=500, threshold=0.5)
                     except Exception:
@@ -2472,7 +2473,6 @@ def build_adaptation_engine(
     elif provider == "groq":
         return GroqAdaptationEngine(groq_api_key, groq_model)
     return GeminiAdaptationEngine(gemini_api_key, gemini_model)
-
 
 
 # EXPORTACIÓN A GOOGLE DOCS (OAUTH 2.0)

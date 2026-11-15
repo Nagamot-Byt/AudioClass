@@ -83,7 +83,7 @@ def log(msg, color=""):
 def run(cmd, cwd=None, check=True):
     """Ejecuta un comando y retorna el resultado."""
     log(f"  $ {cmd}", "blue")
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B602
         cmd, shell=True, cwd=cwd or ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace"
     )
     if check and result.returncode != 0:

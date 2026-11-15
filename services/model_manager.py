@@ -370,7 +370,16 @@ class ModelManager:
                 progress_callback("extracting", "Descomprimiendo modelo Parakeet...")
 
             with tarfile.open(archive_path, "r:bz2") as tar:
-                tar.extractall(target_dir)
+                # Sanitizacion de rutas para prevenir TarSlip (Path Traversal)
+                dest_dir = os.path.abspath(target_dir)
+                for member in tar.getmembers():
+                    member_path = os.path.abspath(os.path.join(dest_dir, member.name))
+                    if not (member_path == dest_dir or member_path.startswith(dest_dir + os.sep)):
+                        raise RuntimeError(f"Ruta no segura detectada en archivo tar: {member.name}")
+                if hasattr(tarfile, "data_filter"):
+                    tar.extractall(target_dir, filter="data")  # nosec B202
+                else:
+                    tar.extractall(target_dir)  # nosec B202
 
             if os.path.exists(archive_path):
                 os.remove(archive_path)

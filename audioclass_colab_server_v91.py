@@ -72,7 +72,7 @@ NGROK_TOKEN = ""  # <- PEGA AQUI TU TOKEN DE NGROK
 MODEL_NAME = "large-v3"
 # Por defecto expone en todas las interfaces (uso remoto via ngrok/Colab).
 # Para restringir a solo este equipo, usar AUDIOCLASS_HOST=127.0.0.1.
-HOST = os.environ.get("AUDIOCLASS_HOST", "0.0.0.0")
+HOST = os.environ.get("AUDIOCLASS_HOST", "0.0.0.0")  # nosec B104
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 # Directorio temporal de la app: tempfile.gettempdir() es /tmp en Linux
 # (Colab/produccion, igual que antes) y %TEMP% en Windows (los tests locales
