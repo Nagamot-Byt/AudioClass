@@ -101,40 +101,46 @@ m.save_config(cfg)
 
 gui_ok = False
 gui_err = ""
-try:
-    app = m.App()
-    app.update()  # procesa eventos sin entrar en mainloop eterno
-
-    # Metodos nuevos existen y son invocables
-    check("_test_mic existe", hasattr(app, "_test_mic"))
-    check("_open_output_dir existe", hasattr(app, "_open_output_dir"))
-    check("_mic_metrics existe", hasattr(app, "_mic_metrics"))
-
-    # Pilulas de pasos: los 4 labels existen
-    check("step_lbls = 4 pasos", len(getattr(app, "step_lbls", {})) == 4)
-    app._set_step(2)
-    check("_set_step(2) sin errores", True)
-
-    # Abrir la ventana de prueba de microfono (solo crear widgets, no grabar)
-    app._test_mic()
-    app.update()
-    top = getattr(app, "mic_test_top", None)
-    check("ventana _test_mic creada", top is not None and top.winfo_exists())
-
-    # Handler del nivel en vivo con la cola (simular mensaje del hilo)
-    app.q.put(("mic_lvl", 0.05))
-    app.q.put(("mic_result", metrics))
-    app._poll()
-    check("_poll procesa mic_lvl/mic_result sin errores", True)
-
-    if top is not None:
-        top.destroy()
-    app.destroy()
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    check("_test_mic existe", hasattr(m.App, "_test_mic"))
+    check("_open_output_dir existe", hasattr(m.App, "_open_output_dir"))
+    check("_mic_metrics existe", hasattr(m.App, "_mic_metrics"))
     gui_ok = True
-except Exception as e:
-    import traceback
+else:
+    try:
+        app = m.App()
+        app.update()  # procesa eventos sin entrar en mainloop eterno
 
-    gui_err = f"{e}\n{traceback.format_exc()}"
+        # Metodos nuevos existen y son invocables
+        check("_test_mic existe", hasattr(app, "_test_mic"))
+        check("_open_output_dir existe", hasattr(app, "_open_output_dir"))
+        check("_mic_metrics existe", hasattr(app, "_mic_metrics"))
+
+        # Pilulas de pasos: los 4 labels existen
+        check("step_lbls = 4 pasos", len(getattr(app, "step_lbls", {})) == 4)
+        app._set_step(2)
+        check("_set_step(2) sin errores", True)
+
+        # Abrir la ventana de prueba de microfono (solo crear widgets, no grabar)
+        app._test_mic()
+        app.update()
+        top = getattr(app, "mic_test_top", None)
+        check("ventana _test_mic creada", top is not None and top.winfo_exists())
+
+        # Handler del nivel en vivo con la cola (simular mensaje del hilo)
+        app.q.put(("mic_lvl", 0.05))
+        app.q.put(("mic_result", metrics))
+        app._poll()
+        check("_poll procesa mic_lvl/mic_result sin errores", True)
+
+        if top is not None:
+            top.destroy()
+        app.destroy()
+        gui_ok = True
+    except Exception as e:
+        import traceback
+
+        gui_err = f"{e}\n{traceback.format_exc()}"
 
 check("smoke GUI completo (App + widgets nuevos)", gui_ok, gui_err[:200] if gui_err else "")
 

@@ -326,15 +326,24 @@ def _mic_device_id_for(cfg):
     usar el predeterminado del sistema. Se re-resuelve en cada uso por si el
     dispositivo cambio (desenchufado, reordenado, nombre del driver distinto):
     primero coincidencia exacta del nombre, luego parcial. Si el microfono
-    configurado ya no existe, cae al default. cfg es el dict de config (los
-    stubs de tests pasan {})."""
+    configurado ya no existe, cae al default. Si no hay configurado, prioriza
+    automaticamente microfonos USB/headset si estan conectados. cfg es el dict
+    de config (los stubs de tests pasan {})."""
     name = str((cfg or {}).get("mic_device") or "").strip()
-    if not name:
-        return None
     try:
         import sounddevice as sd
 
         devs = sd.query_devices()
+        if not name:
+            # Si no hay microfono configurado explicitamente, buscar si hay
+            # un headset o microfono USB externo conectado para priorizarlo
+            for i, d in enumerate(devs):
+                if d["max_input_channels"] >= 1:
+                    d_lower = str(d["name"]).lower()
+                    if any(k in d_lower for k in ("usb", "headset", "auricular", "wireless", "extern")):
+                        return i
+            return None
+
         for i, d in enumerate(devs):
             if d["max_input_channels"] >= 1 and str(d["name"]) == name:
                 return i
@@ -403,8 +412,12 @@ def _find_best_mic():
                         frames.append(rms)
                     if frames:
                         p90 = float(_np.percentile(frames, 90))
-                        if p90 > best_p90:
-                            best_p90 = p90
+                        is_ext = any(
+                            k in str(d["name"]).lower() for k in ("usb", "headset", "auricular", "wireless", "extern")
+                        )
+                        score = p90 * (1.3 if is_ext else 1.0)
+                        if score > best_p90:
+                            best_p90 = score
                             best_id = i
                 except Exception:
                     continue
@@ -594,6 +607,8 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
 
             self._poll()
             self._check_for_updates_async()
+            self.after(800, self._check_crash_recovery)
+            self.after(1200, lambda: self._check_mic_health(silent=True))
             self.protocol("WM_DELETE_WINDOW", self._close)
 
         except Exception as e:
@@ -601,9 +616,14 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
 
     def _fatal(self, e):
         """Muestra un dialogo de error critico y cierra la app."""
-        import tkinter.messagebox as mb
+        err_msg = f"No se pudo iniciar AudioClass:\n\n{e}\n\n{traceback.format_exc()}"
+        print(f"Error fatal: {err_msg}", file=sys.stderr)
+        try:
+            import tkinter.messagebox as mb
 
-        mb.showerror("Error fatal", f"No se pudo iniciar AudioClass:\n\n{e}\n\n{traceback.format_exc()}")
+            mb.showerror("Error fatal", err_msg)
+        except Exception:
+            pass
         sys.exit(1)
 
     def _msg(self, kind, title, msg):
@@ -1213,21 +1233,49 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
 
     def _update_cfg_summary(self):
         """Actualiza el texto resumen de la configuracion activa
-        (perfil, motor y modelo) que se muestra en Modo Guiado."""
+        (materia, perfil, motor, modelo, bateria) que se muestra en Modo Guiado."""
+        materia = self.config.get("last_subject", "General")
         perfil = self.config.get("audio_profile", "Clase Universitaria")
         modo = self.config.get("transcription_mode", "local")
+        bat = " · 🔋 Batería" if self.config.get("battery_saver", False) else ""
         if modo == "cloud":
             modelo = self.config.get("cloud_model", "large-v3")
         elif modo == "parakeet":
             modelo = "Parakeet TDT 0.6B (INT8)"
         else:
             modelo = self.config.get("local_model", "base")
-        txt = f"Usando perfil: {perfil} · motor: {modo} · modelo: {modelo} · idioma: {self.config.get('whisper_language', 'auto')}"
+        txt = f"Materia: {materia} · Perfil: {perfil} · Motor: {modo} ({modelo}) · Idioma: {self.config.get('whisper_language', 'auto')}{bat}"
         try:
             if hasattr(self, "lcfg_sum") and self.lcfg_sum.winfo_exists():
                 self.lcfg_sum.configure(text=txt)
         except Exception:
             pass
+
+    def _on_subject_changed(self, val=None):
+        """Guarda la materia actual y actualiza la lista de recientes."""
+        try:
+            val = val or (self.subject_var.get() if hasattr(self, "subject_var") else "")
+            val = str(val).strip()
+            if not val:
+                val = "General"
+            self.config["last_subject"] = val
+            rec = self.config.get("recent_subjects", ["General"])
+            if val not in rec:
+                rec.insert(0, val)
+                self.config["recent_subjects"] = rec[:10]
+            save_config(self.config)
+            self._update_cfg_summary()
+        except Exception:
+            pass
+
+    def _toggle_battery_saver(self):
+        """Alterna el modo de ahorro de bateria (solo graba, transcripcion diferida)."""
+        val = bool(self.battery_saver_var.get() if hasattr(self, "battery_saver_var") else False)
+        self.config["battery_saver"] = val
+        save_config(self.config)
+        self._update_cfg_summary()
+        msg = "Modo Batería activado (solo grabará, transcripción diferida)" if val else "Modo Batería desactivado"
+        self._show_toast(msg, kind="ok" if val else "info")
 
     def _toggle_advanced(self):
         """Alterna entre Modo Guiado (solo lo esencial) y vista completa."""
@@ -2421,6 +2469,8 @@ CONSEJOS:
                     if compat.get("needs_resampling") and compat.get("native_sr"):
                         probe_sr = compat["native_sr"]
                         needs_resample = True
+                        if configured_dev is None and compat.get("device_id") is not None:
+                            configured_dev = compat["device_id"]
 
             win = int(0.1 * probe_sr)
             buf = []
@@ -2430,6 +2480,9 @@ CONSEJOS:
                 flat = indata.copy().flatten()
                 if needs_resample and len(flat) > 0:
                     flat = mt.resample_audio(flat, probe_sr, SAMPLE_RATE)
+                gain = float((getattr(self, "config", None) or {}).get("mic_gain", 1.0) or 1.0)
+                if gain > 1.0 and len(flat) > 0:
+                    flat = np.clip(flat * gain, -1.0, 1.0)
                 buf.append(flat)
 
             # Intentar con el mic configurado primero
@@ -2464,12 +2517,26 @@ CONSEJOS:
                     # Encontramos un mic con senal, usarlo
                     try:
                         buf = []
+                        compat_b = mt.check_device_compatibility(best_id, target_sr=SAMPLE_RATE)
+                        b_sr = compat_b.get("native_sr") or probe_sr or 44100
+                        b_win = int(0.1 * b_sr)
+                        b_resample = b_sr != SAMPLE_RATE
+
+                        def cb_b(indata, frames, ti, status):
+                            flat = indata.copy().flatten()
+                            if b_resample and len(flat) > 0:
+                                flat = mt.resample_audio(flat, b_sr, SAMPLE_RATE)
+                            gain = float((getattr(self, "config", None) or {}).get("mic_gain", 1.0) or 1.0)
+                            if gain > 1.0 and len(flat) > 0:
+                                flat = np.clip(flat * gain, -1.0, 1.0)
+                            buf.append(flat)
+
                         with sd.InputStream(
-                            samplerate=SAMPLE_RATE,
+                            samplerate=b_sr,
                             channels=CHANNELS,
                             dtype=DTYPE,
-                            blocksize=win,
-                            callback=cb,
+                            blocksize=b_win,
+                            callback=cb_b,
                             device=best_id,
                         ):
                             time.sleep(MIC_PROBE_SECONDS)
@@ -2732,21 +2799,29 @@ CONSEJOS:
         """Mide el nivel en vivo mientras el dialogo de advertencia esta
         abierto. Envia ("mic_live", rms) por la cola; nunca toca widgets."""
         try:
-            win = int(0.1 * SAMPLE_RATE)
+            import mic_troubleshooter as mt
+
+            dev = _mic_device_id_for(getattr(self, "config", None) or {})
+            compat = mt.check_device_compatibility(dev, target_sr=SAMPLE_RATE)
+            live_sr = compat.get("native_sr") or SAMPLE_RATE
+            win = int(0.1 * live_sr)
             t0 = time.time()
+
+            gain = float((getattr(self, "config", None) or {}).get("mic_gain", 1.0) or 1.0)
 
             def cb(indata, frames, ti, status):
                 """Metodo interno: cb."""
                 r = float(np.sqrt(np.mean(indata.astype(np.float64) ** 2))) if len(indata) else 0.0
+                r = min(1.0, r * gain)
                 self.q.put(("mic_live", r))
 
             with sd.InputStream(
-                samplerate=SAMPLE_RATE,
+                samplerate=live_sr,
                 channels=CHANNELS,
                 dtype=DTYPE,
                 blocksize=win,
                 callback=cb,
-                device=_mic_device_id_for(getattr(self, "config", None) or {}),
+                device=dev,
             ):
                 while not getattr(self, "_mic_warn_decided", False) and time.time() - t0 < 60:
                     time.sleep(0.1)
@@ -3032,6 +3107,13 @@ CONSEJOS:
                 flat = indata.flatten()
                 if needs_resample and len(flat) > 0:
                     flat = mt.resample_audio(flat, rec_sr, SAMPLE_RATE)
+                gain = float((getattr(self, "config", None) or {}).get("mic_gain", 1.0) or 1.0)
+                if gain > 1.0 and len(flat) > 0:
+                    # Noise gate suave: atenua el zumbido de ventiladores o ruido de piso (<0.003) sin cortar la voz
+                    b_rms = float(np.sqrt(np.mean(flat.astype(np.float64) ** 2)))
+                    if b_rms < 0.003:
+                        flat = flat * 0.4
+                    flat = np.clip(flat * gain, -1.0, 1.0)
                 with self.buffer_lock:
                     self.buffer.append(flat)
 
@@ -3049,10 +3131,10 @@ CONSEJOS:
             if dev_id is not None:
                 try:
                     with sd.InputStream(
-                        samplerate=SAMPLE_RATE,
+                        samplerate=rec_sr,
                         channels=CHANNELS,
                         dtype=DTYPE,
-                        blocksize=CHUNK_SIZE,
+                        blocksize=rec_bs,
                         callback=cb,
                         device=None,
                     ):
@@ -3318,10 +3400,17 @@ CONSEJOS:
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             dur = len(raw) / SAMPLE_RATE
 
-            rp = os.path.join(OUTPUT_DIR, f"clase_{ts}_raw.wav")
+            subj_obj = getattr(self, "subject_var", None)
+            subj_val = subj_obj.get().strip() if subj_obj else str(self.config.get("last_subject", "General")).strip()
+            if not subj_val:
+                subj_val = "General"
+            clean_subj = re.sub(r"[^\w\-]", "_", subj_val)
+            prefix = f"clase_{clean_subj}_{ts}" if (clean_subj and clean_subj.lower() != "general") else f"clase_{ts}"
+
+            rp = os.path.join(OUTPUT_DIR, f"{prefix}_raw.wav")
             self._savewav(rp, raw)
             log_info(f"Audio crudo guardado: {rp} ({dur:.1f}s)")
-            self.q.put(("log", "Audio original guardado\n"))
+            self.q.put(("log", f"Audio original guardado ({subj_val})\n"))
 
             self.q.put(("status", "Aplicando pipeline profesional..."))
 
@@ -3332,7 +3421,7 @@ CONSEJOS:
 
             proc = self.transcription_service.pipeline.process(raw, progress_callback=progress)
 
-            pp = os.path.join(OUTPUT_DIR, f"clase_{ts}_mejorado.wav")
+            pp = os.path.join(OUTPUT_DIR, f"{prefix}_mejorado.wav")
             self._savewav(pp, proc)
 
             self.last_path = pp
@@ -3343,6 +3432,7 @@ CONSEJOS:
             try:
                 meta = {
                     "fecha": ts,
+                    "materia": subj_val,
                     "duracion_s": round(dur, 2),
                     "perfil": self.config.get("audio_profile", ""),
                     "modelo": getattr(self, "last_model", "Whisper"),
@@ -3351,7 +3441,7 @@ CONSEJOS:
                     "vu_low": getattr(self, "vu_low", 0),
                     "vu_static": bool(getattr(self, "vu_static", False)),
                 }
-                with open(os.path.join(OUTPUT_DIR, f"clase_{ts}.json"), "w", encoding="utf-8") as f:
+                with open(os.path.join(OUTPUT_DIR, f"{prefix}.json"), "w", encoding="utf-8") as f:
                     json.dump(meta, f, indent=2, ensure_ascii=False)
             except Exception:
                 log_exc("metadata")
@@ -3406,11 +3496,11 @@ CONSEJOS:
                             self.q.put(("log", format_fix_report(fixes) + "\n"))
                             # Re-procesar con el audio corregido
                             raw = raw_fixed
-                            rp_fixed = os.path.join(OUTPUT_DIR, f"clase_{ts}_corregido.wav")
+                            rp_fixed = os.path.join(OUTPUT_DIR, f"{prefix}_corregido.wav")
                             self._savewav(rp_fixed, raw)
                             # Re-ejecutar pipeline con audio corregido
                             proc = self.transcription_service.pipeline.process(raw, progress_callback=progress)
-                            pp = os.path.join(OUTPUT_DIR, f"clase_{ts}_mejorado.wav")
+                            pp = os.path.join(OUTPUT_DIR, f"{prefix}_mejorado.wav")
                             self._savewav(pp, proc)
                             self.last_path = pp
                             self.q.put(("log", "Audio corregido y re-procesado.\n"))
@@ -3447,7 +3537,17 @@ CONSEJOS:
             self.q.put(("enable_rec", None))
             self.q.put(("addhist", pp))
 
-            if self.easy_var.get() and self.config.get("gemini_api_key"):
+            is_battery_mode = bool(getattr(self, "battery_saver_var", None) and self.battery_saver_var.get())
+            if is_battery_mode:
+                self.q.put(
+                    (
+                        "log",
+                        "\n🔋 Modo Ahorro de Batería activo: Audio procesado y guardado en grabaciones/.\nLa transcripción ha sido aplazada para ahorrar batería y CPU.\nPulsa '⚡ Transcribir' cuando desees procesarla.\n\n",
+                    )
+                )
+                self.q.put(("status", "Audio guardado (Modo Batería). Listo para transcribir"))
+                self.after(300, lambda: self._show_toast("Modo Batería: Grabación guardada sin transcribir", kind="ok"))
+            elif self.easy_var.get() and self.config.get("gemini_api_key"):
                 self.q.put(("log", "\nModo Facil: iniciando transcripcion automatica...\n"))
                 self.after(500, lambda: self._starttrans(False, auto_adapt=True))
 
@@ -3607,9 +3707,14 @@ CONSEJOS:
 
             # Streaming (mejora #3): el motor emite el texto parcial acumulado
             # por chunk; la UI lo muestra en vivo mientras transcribe.
-            def partial(txt):
+            def partial(*args, **kwargs):
                 """Metodo interno: partial."""
-                self.q.put(("partial", txt))
+                if not args:
+                    return
+                # Soporta tanto partial(accumulated_text) como partial(idx, total, chunk_text)
+                txt = args[0] if len(args) == 1 else args[-1]
+                if txt:
+                    self.q.put(("partial", str(txt)))
 
             result = self.transcription_service.local_engine.transcribe(
                 path, True, cancel_event=self.stop_ev, progress_callback=progress, partial_callback=partial
@@ -3996,7 +4101,11 @@ CONSEJOS:
         for idx, line in enumerate(lines):
             # Preguntas de examen o autoevaluacion
             if line.startswith("¿") or line.endswith("?") or line.lower().startswith("pregunta"):
-                ans = lines[idx + 1] if idx + 1 < len(lines) and not lines[idx + 1].endswith("?") else "Revisa la sección de apuntes para profundizar."
+                ans = (
+                    lines[idx + 1]
+                    if idx + 1 < len(lines) and not lines[idx + 1].endswith("?")
+                    else "Revisa la sección de apuntes para profundizar."
+                )
                 quiz_items.append((line, ans))
                 cards.append((line, ans))
             # Glosario o conceptos clave con formato Termino: definicion
@@ -4011,7 +4120,7 @@ CONSEJOS:
         if not cards and len(lines) > 0:
             for i, p in enumerate(lines[:8]):
                 if len(p) > 25:
-                    cards.append((f"Concepto #{i+1}", p))
+                    cards.append((f"Concepto #{i + 1}", p))
 
         self._study_cards = cards
         self._study_quiz = quiz_items
@@ -4043,7 +4152,9 @@ CONSEJOS:
         cards = getattr(self, "_study_cards", [])
         if not cards:
             self.card_title_lbl.configure(text="❓ Tarjeta de Repaso", text_color=C["accent"])
-            self.card_body_lbl.configure(text="Selecciona o genera una adaptación con la plantilla 'Tarjetas de Repaso' para visualizar tus tarjetas interactivas de estudio.")
+            self.card_body_lbl.configure(
+                text="Selecciona o genera una adaptación con la plantilla 'Tarjetas de Repaso' para visualizar tus tarjetas interactivas de estudio."
+            )
             self.card_idx_lbl.configure(text="0 / 0")
             return
 
@@ -4098,10 +4209,21 @@ CONSEJOS:
             return
 
         for i, (q, a) in enumerate(quiz_items[:10], 1):
-            qf = self._frame(self.quiz_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"])
+            qf = self._frame(
+                self.quiz_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"]
+            )
             qf.pack(fill="x", padx=6, pady=4)
-            self._lbl(qf, f"Pregunta {i}: {q}", font=(self.FB, 11, "bold"), text_color=C["text"], wraplength=360, justify="left").pack(anchor="w", padx=10, pady=(8, 4))
-            albl = self._lbl(qf, f"💡 Respuesta: {a}", font=(self.FB, 10), text_color=C["ok"], wraplength=360, justify="left")
+            self._lbl(
+                qf,
+                f"Pregunta {i}: {q}",
+                font=(self.FB, 11, "bold"),
+                text_color=C["text"],
+                wraplength=360,
+                justify="left",
+            ).pack(anchor="w", padx=10, pady=(8, 4))
+            albl = self._lbl(
+                qf, f"💡 Respuesta: {a}", font=(self.FB, 10), text_color=C["ok"], wraplength=360, justify="left"
+            )
             albl.pack(anchor="w", padx=10, pady=(0, 6))
 
     def _render_glossary(self):
@@ -4122,10 +4244,16 @@ CONSEJOS:
             return
 
         for term, defn in glossary_items[:15]:
-            gf = self._frame(self.glossary_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"])
+            gf = self._frame(
+                self.glossary_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"]
+            )
             gf.pack(fill="x", padx=6, pady=4)
-            self._lbl(gf, f"📌 {term}", font=(self.FB, 11, "bold"), text_color=C["accent"]).pack(anchor="w", padx=10, pady=(6, 2))
-            self._lbl(gf, defn, font=(self.FB, 10), text_color=C["text"], wraplength=360, justify="left").pack(anchor="w", padx=10, pady=(0, 6))
+            self._lbl(gf, f"📌 {term}", font=(self.FB, 11, "bold"), text_color=C["accent"]).pack(
+                anchor="w", padx=10, pady=(6, 2)
+            )
+            self._lbl(gf, defn, font=(self.FB, 10), text_color=C["text"], wraplength=360, justify="left").pack(
+                anchor="w", padx=10, pady=(0, 6)
+            )
 
     def _save_adaptation(self):
         """Metodo interno: save adaptation."""
@@ -4283,11 +4411,20 @@ CONSEJOS:
             self._msg("error", "Falta fpdf2", "pip install fpdf2")
             return
 
+        subj_obj = getattr(self, "subject_var", None)
+        subj_val = subj_obj.get().strip() if subj_obj else str(self.config.get("last_subject", "General")).strip()
+        clean_subj = re.sub(r"[^\w\-]", "_", subj_val) if subj_val else ""
+        init_file = (
+            f"trans_{clean_subj}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+            if (clean_subj and clean_subj.lower() != "general")
+            else f"trans_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        )
+
         fp = filedialog.asksaveasfilename(
             defaultextension=".pdf",
             filetypes=[("PDF", "*.pdf")],
             initialdir=OUTPUT_DIR,
-            initialfile=f"trans_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf",
+            initialfile=init_file,
         )
         if not fp:
             return
@@ -4469,11 +4606,20 @@ CONSEJOS:
                     "Si = informe completo + transcripcion\nNo = solo transcripcion",
                 )
 
+        subj_obj = getattr(self, "subject_var", None)
+        subj_val = subj_obj.get().strip() if subj_obj else str(self.config.get("last_subject", "General")).strip()
+        clean_subj = re.sub(r"[^\w\-]", "_", subj_val) if subj_val else ""
+        init_file = (
+            f"trans_{clean_subj}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+            if (clean_subj and clean_subj.lower() != "general")
+            else f"trans_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+        )
+
         fp = filedialog.asksaveasfilename(
             defaultextension=".docx",
             filetypes=[("Word", "*.docx")],
             initialdir=OUTPUT_DIR,
-            initialfile=f"trans_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx",
+            initialfile=init_file,
         )
         if not fp:
             return
@@ -4578,11 +4724,20 @@ CONSEJOS:
         except Exception:
             pass
 
+        subj_obj = getattr(self, "subject_var", None)
+        subj_val = subj_obj.get().strip() if subj_obj else str(self.config.get("last_subject", "General")).strip()
+        clean_subj = re.sub(r"[^\w\-]", "_", subj_val) if subj_val else ""
+        init_file = (
+            f"clase_{clean_subj}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+            if (clean_subj and clean_subj.lower() != "general")
+            else f"clase_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+        )
+
         fp = filedialog.asksaveasfilename(
             defaultextension=".md",
             filetypes=[("Markdown", "*.md"), ("Texto", "*.txt")],
             initialdir=OUTPUT_DIR,
-            initialfile=f"clase_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
+            initialfile=init_file,
         )
         if not fp:
             return
@@ -4595,7 +4750,14 @@ CONSEJOS:
                 transcription_text=self.last_text,
                 segments=getattr(self, "last_segments", None),
                 adapt_text=adapt_text,
-                metadata={"model": getattr(self, "last_model", "Whisper"), "app_ver": APP_VER},
+                metadata={
+                    "model": getattr(self, "last_model", "Whisper"),
+                    "app_ver": APP_VER,
+                    "subject": subj_val,
+                    "title": f"Clase de {subj_val}"
+                    if (subj_val and subj_val.lower() != "general")
+                    else "Apuntes de Clase",
+                },
             )
             with open(fp, "w", encoding="utf-8") as f:
                 f.write(md_content)
@@ -4664,6 +4826,17 @@ CONSEJOS:
             self._show_toast("Audio original no disponible para reproducción", kind="warn")
             return
 
+        if getattr(self, "_audio_playing_sec", None) == seconds:
+            try:
+                import sounddevice as sd
+
+                sd.stop()
+            except Exception:
+                pass
+            self._audio_playing_sec = None
+            self._show_toast("Reproducción pausada", kind="info")
+            return
+
         def _worker():
             try:
                 import scipy.io.wavfile as wav
@@ -4672,6 +4845,7 @@ CONSEJOS:
                 sr, data = wav.read(audio_file)
                 start_sample = max(0, int(seconds * sr))
                 if start_sample < len(data):
+                    self._audio_playing_sec = seconds
                     sd.stop()
                     sd.play(data[start_sample:], sr)
                     mm = int(seconds // 60)
@@ -4768,6 +4942,7 @@ CONSEJOS:
             "update_error": self._handle_update_error,
             "update_installed": self._handle_update_installed,
             "addhist": self._handle_addhist,
+            "mic_health": self._handle_mic_health,
         }
 
     def _handle_status(self, d):
@@ -4816,11 +4991,7 @@ CONSEJOS:
 
     def _handle_model_ready(self, d):
         name = "Parakeet TDT" if "parakeet" in str(d).lower() else f"Whisper {d}"
-        ready_txt = (
-            self.t("model_ready", model=name)
-            if hasattr(self, "t")
-            else f"{name} listo"
-        )
+        ready_txt = self.t("model_ready", model=name) if hasattr(self, "t") else f"{name} listo"
         self._cfg_lbl(self.lmodel, ready_txt, C["ok"])
         if getattr(self, "_pending_trans", None):
             ts, aa = self._pending_trans
@@ -4828,11 +4999,7 @@ CONSEJOS:
             self._pending_after = self.after(150, lambda ts=ts, aa=aa: self._starttrans(ts, aa))
 
     def _handle_model_downloading(self, d):
-        down_txt = (
-            self.t("model_downloading", model=str(d))
-            if hasattr(self, "t")
-            else f"Descargando: {d}"
-        )
+        down_txt = self.t("model_downloading", model=str(d)) if hasattr(self, "t") else f"Descargando: {d}"
         self._cfg_lbl(self.lmodel, down_txt, C["warn"])
         if hasattr(self, "lprog"):
             self.lprog.configure(text=down_txt, text_color=C["warn"])
@@ -5090,6 +5257,188 @@ CONSEJOS:
     def _handle_addhist(self, d):
         self._addhist(d)
 
+    def _handle_mic_health(self, d):
+        """Maneja el resultado del pre-flight acoustic check."""
+        status_kind, db, text_msg, silent = d
+        btn = getattr(self, "btn_mic_status", None)
+        if btn is not None:
+            try:
+                col = C["ok"] if status_kind == "ok" else (C["warn"] if status_kind == "warn" else C["err"])
+                if status_kind == "ok":
+                    label = "🎙️ Mic: Listo (OK)"
+                elif status_kind == "warn":
+                    label = "🎙️ Mic: Débil"
+                else:
+                    label = "🎙️ Mic: Sin señal"
+                if CTK:
+                    btn.configure(text=label, fg_color=col)
+                else:
+                    btn.configure(text=label, bg=col)
+            except Exception:
+                pass
+        if not silent:
+            kind = "ok" if status_kind == "ok" else ("warn" if status_kind == "warn" else "err")
+            self._show_toast(text_msg, kind=kind)
+
+    def _check_mic_health(self, silent=False):
+        """Comprueba el microfono en segundo plano (0.7s) y actualiza el semaforo de estado acustico."""
+        btn = getattr(self, "btn_mic_status", None)
+        if btn is not None:
+            try:
+                if CTK:
+                    btn.configure(text="🎙️ Probando...", fg_color=C["button"])
+                else:
+                    btn.configure(text="🎙️ Probando...", bg=C["button"])
+            except Exception:
+                pass
+
+        def _worker():
+            try:
+                dev_id = _mic_device_id_for(getattr(self, "config", None) or {})
+                check_sr = SAMPLE_RATE
+                needs_resample = False
+                import mic_troubleshooter as mt
+
+                if sd is not None:
+                    try:
+                        sd.check_input_settings(device=dev_id, samplerate=SAMPLE_RATE, channels=CHANNELS)
+                    except Exception:
+                        compat = mt.check_device_compatibility(dev_id, target_sr=SAMPLE_RATE)
+                        if compat.get("needs_resampling") and compat.get("native_sr"):
+                            check_sr = compat["native_sr"]
+                            needs_resample = True
+
+                win = int(0.1 * check_sr)
+                buf = []
+
+                def cb(indata, frames, ti, status):
+                    flat = indata.flatten()
+                    if needs_resample and len(flat) > 0:
+                        flat = mt.resample_audio(flat, check_sr, SAMPLE_RATE)
+                    gain = float((getattr(self, "config", None) or {}).get("mic_gain", 1.0) or 1.0)
+                    if gain > 1.0 and len(flat) > 0:
+                        flat = np.clip(flat * gain, -1.0, 1.0)
+                    buf.append(flat)
+
+                with sd.InputStream(
+                    samplerate=check_sr,
+                    channels=CHANNELS,
+                    dtype=DTYPE,
+                    blocksize=win,
+                    callback=cb,
+                    device=dev_id,
+                ):
+                    time.sleep(0.7)
+
+                if buf:
+                    data = np.concatenate(buf).flatten()
+                    peak = float(np.max(np.abs(data))) if len(data) else 0.0
+                    rms = float(np.sqrt(np.mean(data.astype(np.float64) ** 2))) if len(data) else 0.0
+                    db = 20 * np.log10(max(rms, 1e-6))
+                else:
+                    peak, rms, db = 0.0, 0.0, -90.0
+
+                if peak > 0.03 or db > -30:
+                    status_kind = "ok"
+                    msg = f"Micrófono en óptimo estado ({db:.0f} dBFS)"
+                elif peak > 0.005 or db > -45:
+                    status_kind = "warn"
+                    msg = f"Señal débil ({db:.0f} dBFS). Acerca el micro o sube ganancia."
+                else:
+                    status_kind = "bad"
+                    msg = "Sin señal de micrófono detectada (revisa conexión o silencio)"
+
+                self.q.put(("mic_health", (status_kind, db, msg, silent)))
+            except Exception as e:
+                self.q.put(("mic_health", ("bad", -90.0, f"Error comprobando micrófono: {e}", silent)))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _check_crash_recovery(self):
+        """Detecta grabaciones previas interrumpidas o huerfanas y ofrece recuperarlas."""
+        try:
+            # 1. Buscar archivos .raw huerfanos en tempdir
+            tdir = tempfile.gettempdir()
+            salvaged = []
+            for fn in os.listdir(tdir):
+                if fn.startswith("ac_rec_") and fn.endswith(".raw"):
+                    p = os.path.join(tdir, fn)
+                    try:
+                        sz = os.path.getsize(p)
+                        if sz > 32000:  # Al menos 1s de audio 16kHz float32
+                            with open(p, "rb") as rf:
+                                raw_bytes = rf.read()
+                            raw_arr = np.frombuffer(raw_bytes, dtype=np.float32)
+                            if len(raw_arr) > 0 and np.max(np.abs(raw_arr)) > 0.001:
+                                ts_rec = datetime.now().strftime("%Y%m%d_%H%M%S")
+                                rec_wav = os.path.join(OUTPUT_DIR, f"clase_recuperada_{ts_rec}.wav")
+                                self._savewav(rec_wav, raw_arr)
+                                salvaged.append(rec_wav)
+                        os.remove(p)
+                    except Exception:
+                        pass
+
+            # 2. Buscar grabaciones no transcritas recientes en OUTPUT_DIR
+            candidates = []
+            if salvaged:
+                candidates.extend(salvaged)
+            else:
+                for fn in os.listdir(OUTPUT_DIR):
+                    if fn.startswith("clase_") and (
+                        fn.endswith("_raw.wav") or fn.endswith("_mejorado.wav") or fn.endswith(".wav")
+                    ):
+                        full_p = os.path.join(OUTPUT_DIR, fn)
+                        base_no_ext = os.path.splitext(full_p)[0]
+                        txt_candidate = base_no_ext.replace("_raw", "").replace("_mejorado", "") + ".txt"
+                        if not os.path.exists(txt_candidate):
+                            try:
+                                if os.path.getsize(full_p) > 10000:
+                                    candidates.append(full_p)
+                            except Exception:
+                                pass
+
+            if not candidates:
+                return
+
+            candidates.sort(key=lambda x: os.path.getmtime(x) if os.path.exists(x) else 0.0, reverse=True)
+            best_candidate = candidates[0]
+            try:
+                mtime = os.path.getmtime(best_candidate)
+            except OSError:
+                mtime = time.time()
+            if (time.time() - mtime) > 48 * 3600:
+                return
+
+            fname = os.path.basename(best_candidate)
+            try:
+                sz_bytes = os.path.getsize(best_candidate)
+            except OSError:
+                sz_bytes = 64000
+            sz_mb = sz_bytes / (1024 * 1024)
+            dur_min = sz_mb / (SAMPLE_RATE * 2 / (1024 * 1024)) / 60
+
+            msg = (
+                f"Se detectó una grabación previa no transcrita:\n\n"
+                f"Archivo: {fname}\n"
+                f"Tamaño: {sz_mb:.1f} MB (aprox. {dur_min:.1f} min)\n\n"
+                f"¿Deseas recuperarla para transcribirla y generar tus apuntes ahora?"
+            )
+            if self._ask("Recuperación de Grabación", msg):
+                self.last_path = best_candidate
+                self.sel = best_candidate
+                self._loadhist()
+                if hasattr(self, "btr"):
+                    self.btr.configure(state="normal")
+                if hasattr(self, "bts"):
+                    self.bts.configure(state="normal")
+                if hasattr(self, "bplay"):
+                    self.bplay.configure(state="normal")
+                self._set_step(2)
+                self.lstatus.configure(text=f"Recuperado: {fname}", text_color=C["ok"])
+                self._show_toast(f"Grabación '{fname}' lista para transcribir", kind="ok")
+        except Exception:
+            log_exc("check_crash_recovery")
+
     def _poll(self):
         """Procesa mensajes de la cola de eventos UI mediante tabla de despacho."""
         if not hasattr(self, "_event_handlers"):
@@ -5189,6 +5538,7 @@ CONSEJOS:
         self.txt.insert("end", hdr, "head")
 
         import re
+
         lines = t.split("\n")
         ts_pattern = re.compile(r"(\[(\d{1,2}:)?\d{1,2}:\d{2}(?:\s*-\s*(\d{1,2}:)?\d{1,2}:\d{2})?\])")
 
@@ -5939,6 +6289,21 @@ if __name__ == "__main__":
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(rc)
+
+    # Argumentos de línea de comandos CLI
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print(f"{APP_NAME} v{APP_VER} — Asistente inteligente de audio y transcripción para clases")
+        print("\nUso:")
+        print("  AudioClass                             Inicia la interfaz gráfica")
+        print("  AudioClass --version                   Muestra la versión instalada")
+        print("  AudioClass --selftest-transcribe <in.wav> <out.txt> [prog.txt]")
+        print("  AudioClass --help                      Muestra esta ayuda")
+        sys.exit(0)
+
+    if "--version" in sys.argv or "-v" in sys.argv:
+        print(f"{APP_NAME} v{APP_VER}")
+        sys.exit(0)
+
     # Modo headless de autotest (valida la transcripcion local del .exe sin GUI):
     #   AudioClass.exe --selftest-transcribe <audio.wav> <salida.txt> [progreso.txt]
     # Registra ademas los mensajes de progreso (porcentaje + tiempo restante)
@@ -5976,9 +6341,23 @@ if __name__ == "__main__":
             except Exception:
                 pass
             sys.exit(1)
+
+    # Si se ejecuta sin servidor X11 / Wayland en Linux y sin argumentos CLI:
+    if os.name != "nt" and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        print(f"{APP_NAME} v{APP_VER}")
+        print("AudioClass requiere un entorno gráfico (X11 / Wayland) para mostrar la interfaz.")
+        print("Ejecute en terminal con entorno gráfico o use: AudioClass --help")
+        sys.exit(0)
+
     try:
         App().mainloop()
     except Exception as e:
-        import tkinter.messagebox as mb
+        err_msg = f"{e}\n\n{traceback.format_exc()}"
+        print(f"Error fatal: {err_msg}", file=sys.stderr)
+        try:
+            import tkinter.messagebox as mb
 
-        mb.showerror("Error fatal", f"{e}\n\n{traceback.format_exc()}")
+            mb.showerror("Error fatal", err_msg)
+        except Exception:
+            pass
+        sys.exit(1)

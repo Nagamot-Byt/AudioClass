@@ -10,6 +10,9 @@ dist/
 build/
 build_onefile/
 dist_onefile/
+AudioClass.AppDir/
+AudioClass_Recordings/
+releases/
 
 # ── Modelos de whisper (se descargan en CI, se empaquetan en el exe) ──
 models/

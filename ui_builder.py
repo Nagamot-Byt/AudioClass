@@ -212,7 +212,9 @@ def build_header(app: App, parent):
     # Lado derecho del header
     hdr = app._frame(hd, fg_color="transparent")
     hdr.grid(row=0, column=1, sticky="e", padx=(8, 16), pady=(8, 2))
-    app.lconn = app._lbl(hdr, "● Motor local", font=(app.FB, 11, "bold"), text_color=C["head_text"], theme_key="head_text")
+    app.lconn = app._lbl(
+        hdr, "● Motor local", font=(app.FB, 11, "bold"), text_color=C["head_text"], theme_key="head_text"
+    )
     app.lconn.pack(side="left", padx=(0, 12))
     app.btheme_hd = app._btn(
         hdr, "🌓 Tema", app._theme, width=64, height=32, font=(app.FB, 11), fg_color=C["card"], hover_color=C["border"]
@@ -475,6 +477,20 @@ def build_vu_meter(app: App, parent):
     app.vu_warn = app._lbl(vu_row1, "", font=(app.FB, 10), text_color=C["warn"])
     app.vu_warn.pack(side="left", padx=(8, 0))
 
+    # Indicador de estado acústico / Pre-flight check
+    app.btn_mic_status = app._btn(
+        vu_row1,
+        "🎙️ Probar Mic",
+        getattr(app, "_check_mic_health", lambda: None),
+        width=115,
+        height=22,
+        corner_radius=11,
+        font=(app.FB, 9, "bold"),
+        fg_color=C["button"],
+        hover_color=C["border"],
+    )
+    app.btn_mic_status.pack(side="left", padx=(8, 0))
+
     # Historial + sensibilidad
     vu_row2 = app._frame(vu, fg_color="transparent")
     vu_row2.pack(side="top", fill="x", pady=(4, 0))
@@ -534,8 +550,32 @@ def build_config_bar(app: App, parent):
     )
     app.bcfg_change.pack(side="right", padx=12, pady=4)
 
+    # Materia / Asignatura
+    app._lbl(cfg, "Materia:", font=(app.FB, 12)).pack(side="left", padx=(18, 6), pady=12)
+    app.subject_var = tk.StringVar(value=app.config.get("last_subject", "General"))
+    recent_subjs = app.config.get(
+        "recent_subjects", ["General", "Cálculo", "Física", "Historia", "Programación", "Derecho"]
+    )
+    if CTK:
+        app.cmb_subject = ctk.CTkComboBox(
+            cfg,
+            values=recent_subjs,
+            variable=app.subject_var,
+            width=135,
+            command=getattr(app, "_on_subject_changed", None),
+            font=(app.FB, 11),
+        )
+    else:
+        app.cmb_subject = tk.ttk.Combobox(
+            cfg,
+            textvariable=app.subject_var,
+            values=recent_subjs,
+            width=14,
+        )
+    app.cmb_subject.pack(side="left", padx=(0, 16), pady=12)
+
     # Perfil
-    app._lbl(cfg, "Perfil:", font=(app.FB, 12)).pack(side="left", padx=(18, 6), pady=12)
+    app._lbl(cfg, "Perfil:", font=(app.FB, 12)).pack(side="left", padx=(0, 6), pady=12)
     app.profile_var = tk.StringVar(value=app.config.get("audio_profile", "Clase Universitaria"))
     if CTK:
         app.cmb_profile = ctk.CTkOptionMenu(
@@ -620,6 +660,29 @@ def build_config_bar(app: App, parent):
             side="left", padx=(0, 15), pady=12
         )
 
+    # Modo Ahorro de Batería (solo grabar, transcripción diferida)
+    app.battery_saver_var = tk.BooleanVar(value=bool(app.config.get("battery_saver", False)))
+    if CTK:
+        app.sw_battery = ctk.CTkSwitch(
+            cfg,
+            text="🔋 Batería",
+            variable=app.battery_saver_var,
+            font=(app.FB, 11),
+            command=getattr(app, "_toggle_battery_saver", None),
+            progress_color=C["ok"],
+        )
+        app.sw_battery.pack(side="left", padx=(0, 15), pady=12)
+    else:
+        app.sw_battery = tk.Checkbutton(
+            cfg,
+            text="🔋 Batería",
+            variable=app.battery_saver_var,
+            bg=C["card"],
+            fg=C["text"],
+            command=getattr(app, "_toggle_battery_saver", None),
+        )
+        app.sw_battery.pack(side="left", padx=(0, 15), pady=12)
+
     app.btheme = app._btn(cfg, "Claro", app._theme, width=90, height=32)
     app.btheme.pack(side="left", pady=12)
 
@@ -657,7 +720,9 @@ def build_waveform(app: App, parent):
 
     vh = app._frame(vz, fg_color="transparent")
     vh.pack(fill="x", padx=16, pady=(6, 2))
-    app._lbl(vh, "〰️ Visualizador de Espectro en Vivo", font=(app.FB, 10, "bold"), text_color=C["muted"]).pack(side="left")
+    app._lbl(vh, "〰️ Visualizador de Espectro en Vivo", font=(app.FB, 10, "bold"), text_color=C["muted"]).pack(
+        side="left"
+    )
     app.lwav_status = app._lbl(vh, "16 kHz · Mono", font=(app.FM, 9), text_color=C["muted"])
     app.lwav_status.pack(side="right")
 
@@ -704,7 +769,10 @@ def build_adapt(app: App, parent):
     app.ladapt.pack(side="right")
 
     app._lbl(
-        adapt, "Transforma tu clase en apuntes organizados, preguntas y tarjetas:", font=(app.FB, 11), text_color=C["muted"]
+        adapt,
+        "Transforma tu clase en apuntes organizados, preguntas y tarjetas:",
+        font=(app.FB, 11),
+        text_color=C["muted"],
     ).grid(row=1, column=0, sticky="w", padx=16, pady=(0, 6))
 
     btn_frame = app._frame(adapt, fg_color="transparent")
@@ -791,7 +859,9 @@ def build_adapt(app: App, parent):
         card_box = app._frame(tab_cards, fg_color=C["bg"], corner_radius=8, border_width=1, border_color=C["border"])
         card_box.pack(fill="both", expand=True, padx=8, pady=(4, 8))
 
-        app.card_title_lbl = app._lbl(card_box, "❓ Tarjeta de Repaso", font=(app.FH, 12, "bold"), text_color=C["accent"])
+        app.card_title_lbl = app._lbl(
+            card_box, "❓ Tarjeta de Repaso", font=(app.FH, 12, "bold"), text_color=C["accent"]
+        )
         app.card_title_lbl.pack(anchor="w", padx=14, pady=(10, 4))
 
         app.card_body_lbl = app._lbl(

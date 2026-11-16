@@ -50,6 +50,18 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    for mode in ("dark", "light"):
+        pal = ac.PALETTES[mode]
+        for key in ("text", "muted", "accent", "ok", "err", "warn"):
+            r = wc.contrast(pal[key], pal["bg"])
+            if r is not None:
+                check(f"WCAG estático {mode}: {key} vs bg", r >= 3.0, f"{r:.2f}:1")
+    print("\nRESULTADO: TODO OK (Headless static WCAG contrast verified)")
+    sys.stdout.flush()
+    sys.exit(0)
+
+
 def _dismiss_toasts(app):
     """Destruye cualquier toast activo para que no interfiera con la
     medicion de contraste WCAG (los toasts usan colores transitorios

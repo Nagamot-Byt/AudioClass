@@ -384,6 +384,13 @@ def export_markdown(
     date_str = meta.get("date", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     model = meta.get("model", "Whisper")
     app_ver = meta.get("app_ver", "9.2")
+    subject = str(meta.get("subject") or meta.get("materia") or "").strip()
+
+    tags = ["audioclass", "transcripcion", "clase", "apuntes"]
+    if subject:
+        clean_subj = re.sub(r"[^\w\-]", "_", subject.lower())
+        if clean_subj and clean_subj not in tags:
+            tags.append(clean_subj)
 
     lines = [
         "---",
@@ -391,22 +398,26 @@ def export_markdown(
         f"date: {date_str}",
         f'model: "{model}"',
         f'generator: "AudioClass v{app_ver}"',
-        "tags:",
-        "  - audioclass",
-        "  - transcripcion",
-        "  - clase",
-        "  - apuntes",
-        "---",
-        "",
-        f"# 🎓 {title}",
-        "",
-        "> [!NOTE]",
-        "> **Transcripción generada automáticamente con AudioClass**",
-        f"> - **Fecha**: {date_str}",
-        f"> - **Motor de Transcripción**: {model}",
-        "> - *Aviso*: Transcripción automática asistida por IA — verificar conceptos clave con apuntes propios.",
-        "",
     ]
+    if subject:
+        lines.append(f'subject: "{subject}"')
+    lines.append("tags:")
+    for tg in tags:
+        lines.append(f"  - {tg}")
+    lines.extend(
+        [
+            "---",
+            "",
+            f"# 🎓 {title}",
+            "",
+            "> [!NOTE]",
+            "> **Transcripción generada automáticamente con AudioClass**",
+            f"> - **Fecha**: {date_str}",
+            f"> - **Motor de Transcripción**: {model}",
+            "> - *Aviso*: Transcripción automática asistida por IA — verificar conceptos clave con apuntes propios.",
+            "",
+        ]
+    )
 
     # Incluir análisis académico si está disponible
     if adapt_text and adapt_text.strip():
@@ -506,4 +517,3 @@ def export_anki_flashcards(
             output_lines.append(f"{f_clean}\t{b_clean}\t{deck_tag}")
 
     return "\n".join(output_lines) + "\n"
-

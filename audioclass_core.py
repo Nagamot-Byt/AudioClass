@@ -1139,7 +1139,14 @@ class LocalWhisperEngine(TranscriptionBackend):
                         # formatos: dict a secas o tupla cuyo indice 1 es el dict.
                         if isinstance(probs, tuple) and probs and isinstance(probs[1], dict):
                             probs = probs[1]
-                        lang = max(probs, key=probs.get) if probs else "es"
+                        if probs:
+                            detected_lang = max(probs, key=probs.get)
+                            # Si la confianza es muy baja (<0.25), suele ser ruido o silencio;
+                            # en ese caso es mucho más seguro asumir español para evitar alucinaciones en idiomas asiáticos
+                            conf = probs.get(detected_lang, 0.0)
+                            lang = detected_lang if conf >= 0.25 else "es"
+                        else:
+                            lang = "es"
                 except Exception:
                     log_exc("deteccion de idioma (modo auto)")
                     lang = "es"
@@ -1912,7 +1919,17 @@ class SherpaParakeetEngine(TranscriptionBackend):
                 )
 
             if partial_callback:
-                partial_callback(idx + 1, total, chunk_text)
+                try:
+                    partial_text = " ".join(text_parts)
+                    if partial_text.strip():
+                        partial_callback(partial_text)
+                except TypeError:
+                    try:
+                        partial_callback(idx + 1, total, chunk_text)
+                    except Exception:
+                        pass
+                except Exception:
+                    log_exc("streaming de texto parcial (parakeet)")
 
         if progress_callback:
             progress_callback(total, total, "Transcripción completada")

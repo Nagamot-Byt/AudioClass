@@ -127,10 +127,20 @@ def run_tests():
     # ── 5. Medición Acústica Sintética (measure_signal) ──────────────────────
     saved_stream = mt.sd.InputStream if mt.sd else None
     saved_sleep = mt.sd.sleep if mt.sd else None
+    saved_compat = mt.check_device_compatibility
 
     try:
         if mt.sd:
             mt.sd.sleep = lambda ms: None
+            mt.check_device_compatibility = lambda *a, **k: {
+                "device_id": None,
+                "device_name": "MockMic",
+                "compatible": True,
+                "target_sr": 16000,
+                "native_sr": 16000,
+                "needs_resampling": False,
+                "error": None,
+            }
 
             # Voz óptima: 70% voz (rms ~ 0.15), 30% ambiente silencioso (rms ~ 0.005)
             n_samples = 16000 * 2
@@ -177,6 +187,7 @@ def run_tests():
         if mt.sd:
             mt.sd.InputStream = saved_stream
             mt.sd.sleep = saved_sleep
+        mt.check_device_compatibility = saved_compat
 
     # ── 6. Compatibilidad y Fallback de Dispositivos ──────────────────────────
     with patch.object(mt.sd, "check_input_settings") as mock_check, patch.object(mt.sd, "query_devices") as mock_query:

@@ -59,6 +59,11 @@ DEFAULT_CONFIG = {
     "rec_consent_ack": False,
     # Ganancia del microfono: 1.0 = sin boost, 2.0-5.0 para mics debiles.
     "mic_gain": 1.0,
+    # Modo ahorro de bateria (graba sin transcribir en vivo para ahorrar CPU/bateria)
+    "battery_saver": False,
+    # Asignatura / Materia academica para organizacion y exportacion
+    "last_subject": "General",
+    "recent_subjects": ["General", "Cálculo", "Física", "Historia", "Programación", "Derecho"],
 }
 
 # Versión del schema de configuración. Se incrementa cuando se añaden,

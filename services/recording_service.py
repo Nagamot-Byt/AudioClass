@@ -39,6 +39,7 @@ CHANNELS = 1
 DTYPE = "float32"
 CHUNK_SIZE = 4096
 VISUAL_SAMPLES = 8000  # ~0.5s a 16kHz
+MAX_BUFFER_CHUNKS = 1500  # Limite acotado en RAM (~6 min a 16kHz) contra buffer overflow
 
 
 def mic_device_id_for(config):

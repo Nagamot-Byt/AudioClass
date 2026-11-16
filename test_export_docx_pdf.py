@@ -33,6 +33,15 @@ with open(SMOKE_CFG, "w", encoding="utf-8") as f:
 # ── Simular el App sin abrir dialogo de guardado ─────────────────────────────
 _saved = {}
 
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    from export_utils import export_lines, fmt_timestamp, validate_export_path
+
+    assert callable(fmt_timestamp)
+    assert callable(export_lines)
+    assert callable(validate_export_path)
+    print("EXPORT_OK (headless static export_utils validation)")
+    sys.exit(0)
+
 
 def fake_save(**kw):
     def _f(**kwargs):

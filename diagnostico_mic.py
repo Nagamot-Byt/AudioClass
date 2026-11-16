@@ -118,14 +118,17 @@ def step3_check_settings(device_id=None):
     return working_config
 
 
-def step4_record_test(device_id=None, duration=3.0):
+def step4_record_test(device_id=None, duration=3.0, config=None):
     """Paso 4: Grabación real de prueba."""
     separator(f"PASO 4: Grabación de prueba ({duration}s)")
-    sample_rate = 16000
-    channels = 1
-    dtype = "float32"
+    if config:
+        sample_rate, channels, dtype = config
+    else:
+        sample_rate = 16000
+        channels = 1
+        dtype = "float32"
 
-    print(f"  Grabando {duration}s de audio...")
+    print(f"  Grabando {duration}s de audio con {sample_rate}Hz...")
     print("  (Habla al micrófono o haz ruido)")
 
     try:
@@ -139,7 +142,13 @@ def step4_record_test(device_id=None, duration=3.0):
             return None
 
         print(f"  Grabación completada: {len(recording)} muestras, {len(recording) / sample_rate:.1f}s")
-        return recording.flatten()
+        data = recording.flatten()
+        if sample_rate != 16000:
+            import mic_troubleshooter as mt
+
+            print(f"  Remuestreando de {sample_rate}Hz a 16000Hz estándar...")
+            data = mt.resample_audio(data, sample_rate, 16000)
+        return data
     except Exception as e:
         print(f"[ERROR] No se pudo grabar: {e}")
         print("  Posibles causas:")
@@ -235,15 +244,18 @@ def step5_analyze_audio(audio_data):
     }
 
 
-def step6_test_callback(device_id=None):
+def step6_test_callback(device_id=None, config=None):
     """Paso 6: Probar el callback (como lo usa la app)."""
     separator("PASO 6: Prueba de callback (modo app)")
-    sample_rate = 16000
-    channels = 1
-    dtype = "float32"
-    win = 4096
+    if config:
+        sample_rate, channels, dtype = config
+    else:
+        sample_rate = 16000
+        channels = 1
+        dtype = "float32"
+    win = int(0.1 * sample_rate)
 
-    print("  Probando InputStream con callback (2 segundos)...")
+    print(f"  Probando InputStream con callback ({sample_rate}Hz, 2 segundos)...")
     buf = []
 
     def cb(indata, frames, ti, status):
@@ -290,13 +302,13 @@ def main():
 
     if not quick:
         # Paso 4: Grabación real
-        audio = step4_record_test(default_id)
+        audio = step4_record_test(default_id, config=config)
 
         # Paso 5: Análisis
         result = step5_analyze_audio(audio)
 
         # Paso 6: Callback
-        step6_test_callback(default_id)
+        step6_test_callback(default_id, config=config)
 
         # Resumen final
         separator("RESUMEN FINAL")

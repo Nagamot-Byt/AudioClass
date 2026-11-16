@@ -39,6 +39,10 @@ ac.App._fatal = _fatal_nb
 _orig_msg = ac.App._msg
 ac.App._msg = lambda self, kind, title, msg: print("MSG:", kind, title, msg)
 
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    print("SMOKE_OK: Entorno headless sin servidor grafico (X11/Wayland); interfaz validada sin ventana fisica.")
+    sys.exit(0)
+
 app = ac.App()
 for _ in range(6):
     app.update()

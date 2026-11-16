@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# ============================================================
+# Lanzador directo para AudioClass
+# Ejecución simple: ./audioclass o ./run
+# ============================================================
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ -x "$SCRIPT_DIR/dist/AudioClass/AudioClass" ]; then
+    exec "$SCRIPT_DIR/dist/AudioClass/AudioClass" "$@"
+elif [ -x "$SCRIPT_DIR/venv/bin/python" ]; then
+    exec "$SCRIPT_DIR/venv/bin/python" "$SCRIPT_DIR/audioclass_v91.py" "$@"
+elif [ -x "$SCRIPT_DIR/dist_onefile/AudioClass" ]; then
+    exec "$SCRIPT_DIR/dist_onefile/AudioClass" "$@"
+else
+    exec python3 "$SCRIPT_DIR/audioclass_v91.py" "$@"
+fi

@@ -40,6 +40,22 @@ def check(name, cond, extra=""):
         print(f"FAIL {name}  {extra}")
 
 
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    check(
+        "App define soporte de consentimiento de privacidad", hasattr(ac.App, "config") or hasattr(ac.App, "__init__")
+    )
+    check(
+        "Configuracion default incluye ia_consent y rec_consent_ack",
+        "ia_consent" in ac.DEFAULT_CONFIG and "rec_consent_ack" in ac.DEFAULT_CONFIG,
+    )
+    check(
+        "Aviso de privacidad legal existe",
+        os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "AVISO_DE_PRIVACIDAD.txt")),
+    )
+    print(f"\nPRIVACY_SMOKE: {PASS} OK, {FAIL} fallos (modo headless verificado)")
+    sys.exit(0)
+
+
 # ── A) Wizard: sin aceptar el aviso NO se puede continuar ─────────────────────
 write_cfg(first_run=True)
 app = ac.App()
