@@ -1,7 +1,7 @@
 # =============================================================================
-# AudioClass v9.1.1 — Dependency Lockfile (requirements-lock.txt)
+# AudioClass v9.2 — Dependency Lockfile (requirements-lock.txt)
 # =============================================================================
-# Generated: 2026-08-24
+# Generated: 2026-11-25
 # Python:    3.12.3
 # Platform:  Linux x86_64
 #
@@ -14,52 +14,61 @@
 #   (add --require-hashes to enforce hash verification)
 # =============================================================================
 
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 # ── UI ────────────────────────────────────────────────────────────────────────
 customtkinter==6.0.0
 
 # ── Audio / DSP ──────────────────────────────────────────────────────────────
-numpy==1.26.4
-scipy==1.11.4
-sounddevice==0.5.6
-# noisereduce==3.0.3          # optional: noise reduction, install if needed
+numpy==2.4.6
+scipy==1.18.0
+sounddevice==0.5.5
+soundfile==0.14.0
+noisereduce==3.0.3
 
-# ── Transcription (optional — install per your provider) ─────────────────────
-# openai-whisper==20250625     # optional: local Whisper transcription
-# faster-whisper==1.2.1        # optional: faster local Whisper (CT2)
-# torch==2.13.0+cpu            # optional: required by whisper/faster-whisper
+# ── Transcripción (instaladas y verificadas en el venv del piloto) ───────────
+openai-whisper==20250625
+faster-whisper==1.2.1
+torch==2.13.0+cpu
+sherpa-onnx==2.0.1
+ctranslate2==4.8.5
+av==19.0.2
+onnxruntime==1.31.1
 
-# ── Export ────────────────────────────────────────────────────────────────────
-fpdf2==2.8.8
-matplotlib==3.6.3
+# ── Exportación ──────────────────────────────────────────────────────────────
+fpdf2==2.8.7
+matplotlib==3.11.1
 python-docx==1.2.0
-pypdf==6.16.2
-Pillow==10.2.0
+pypdf==7.0.0
+Pillow==13.0.0
 
-# ── API / Network ────────────────────────────────────────────────────────────
-requests==2.31.0
-# openai==1.x                  # optional: OpenAI API provider
-# google-auth>=2.20.0          # optional: Google API auth
-# google-auth-oauthlib>=1.2.0  # optional: Google OAuth
-# google-api-python-client>=2.100.0  # optional: Google Docs export
-# tiktoken==0.x                # optional: OpenAI token counting
+# ── API / Red ────────────────────────────────────────────────────────────────
+requests==2.34.2
+google-auth==2.62.1
+google-auth-oauthlib==1.5.0
+google-api-python-client==2.201.0
+tiktoken==0.14.0
 
-# ── System / Utilities ───────────────────────────────────────────────────────
-psutil==5.9.8
-PyYAML==6.0.1
+# ── Sistema / Utilidades ─────────────────────────────────────────────────────
+PyYAML==6.0.3
 
-# ── Build (dev only — not needed at runtime) ─────────────────────────────────
-# pyinstaller==6.22.2          # dev: for building executables
+# ── Build (dev — no necesario en runtime) ────────────────────────────────────
+pyinstaller==6.21.0
 
-# ── Transitive dependencies (pinned for reproducibility) ─────────────────────
-# These are sub-dependencies pulled in by the packages above.
-# They are pinned to prevent silent upgrades from breaking builds.
-certifi==2023.11.17
-idna==3.6
-urllib3==2.0.7
-packaging==24.0
-contourpy==1.0.7
-cycler==0.10.0
-kiwisolver==1.4.4
-pyparsing==3.1.1
-python-dateutil==2.8.2
+# ── Transitive dependencies (pinned para reproducibilidad) ───────────────────
+certifi==2026.10.23
+charset-normalizer==3.5.2
+contourpy==1.4.0
+cycler==0.12.1
+huggingface_hub==2.4.0
+idna==3.20
+kiwisolver==1.5.1
+numba==0.68.1
+packaging==26.3
+pyparsing==3.3.3
+python-dateutil==4.0.0
+regex==2026.9.29
 six==1.16.0
+tokenizers==0.23.3
+tqdm==4.70.1
+urllib3==2.8.0

@@ -95,6 +95,7 @@
     },
     "CTkComboBox": {
         "corner_radius": 6,
+        "border_width": 1,
         "fg_color": ["#E2E8F0", "#334155"],
         "border_color": ["#7C8CA0", "#64748B"],
         "button_color": ["#2563EB", "#60A5FA"],

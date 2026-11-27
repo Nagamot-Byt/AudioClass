@@ -26,10 +26,19 @@ DEFAULT_CONFIG = {
     "audio_profile": "Clase Universitaria",
     "transcription_mode": "local",
     "local_model": "base",
-    # Idioma de whisper: "auto" = detecta el idioma del audio; si no, un
-    # codigo ISO (es, en, pt, fr, ...) que se fuerza.
-    "whisper_language": "auto",
-    "cloud_model": "large-v3",
+    # Idioma de transcripcion: "es" por defecto (evita alucinaciones en audio
+    # debil); "auto" detecta el idioma; tambien se aceptan codigos ISO.
+    "whisper_language": "es",
+    # Modelo del servidor Colab. Clave canonica desde la migracion v3->v4;
+    # "cloud_model" se conserva solo como alias de lectura para configs viejas.
+    "colab_model": "large-v3",
+    # Backend local: "auto" elige faster-whisper si esta disponible; también
+    # se puede forzar "faster" u "openai".
+    "whisper_backend": "auto",
+    "vad_filter": True,
+    # Procesamiento de audio: espejo de los switches "Rapido"/"VAD" de la UI.
+    "fast_mode": False,
+    "use_vad": True,
     "gemini_model": "flash",
     "adapt_provider": "gemini",
     "openai_api_key": "",
@@ -394,3 +403,14 @@ def save_config(cfg: dict, path: str | None = None) -> None:
             to_save[k] = _encrypt_secret(to_save[k])
     with open(cfg_path, "w", encoding="utf-8") as f:
         json.dump(to_save, f, indent=2, ensure_ascii=False)
+
+
+def get_colab_model(cfg: dict, default: str = "large-v3") -> str:
+    """Lee el modelo Colab desde la clave canonica, con alias historico."""
+    return str(cfg.get("colab_model") or cfg.get("cloud_model") or default)
+
+
+def set_colab_model(cfg: dict, model: str) -> None:
+    """Escribe el modelo Colab en la clave canonica y limpia el alias viejo."""
+    cfg["colab_model"] = str(model)
+    cfg.pop("cloud_model", None)

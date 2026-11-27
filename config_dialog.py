@@ -639,8 +639,8 @@ class ConfigDialogMixin:
                 st_row,
                 t_fn(
                     "storage_used",
-                    size=f"{summary.get('total_size_mb', 0):.1f} MB",
-                    default=f"Modelos: {summary.get('total_size_mb', 0):.1f} MB",
+                    size=f"{summary.get('total_mb', summary.get('total_size_mb', 0)):.1f} MB",
+                    default=f"Modelos: {summary.get('total_mb', summary.get('total_size_mb', 0)):.1f} MB",
                 ),
                 font=(self.FB, 11),
             )
@@ -656,13 +656,13 @@ class ConfigDialogMixin:
                 if mb.askyesno("AudioClass", confirm_msg):
                     freed = mgr.clean_cache()
                     success_msg = t_fn("clean_cache_success", default="Caché de modelos limpiada exitosamente")
-                    mb.showinfo("AudioClass", f"{success_msg} ({freed:.1f} MB)")
+                    mb.showinfo("AudioClass", f"{success_msg} ({freed / (1024 * 1024):.1f} MB)")
                     new_sum = mgr.get_storage_summary()
                     lbl_storage.configure(
                         text=t_fn(
                             "storage_used",
-                            size=f"{new_sum.get('total_size_mb', 0):.1f} MB",
-                            default=f"Modelos: {new_sum.get('total_size_mb', 0):.1f} MB",
+                            size=f"{new_sum.get('total_mb', new_sum.get('total_size_mb', 0)):.1f} MB",
+                            default=f"Modelos: {new_sum.get('total_mb', new_sum.get('total_size_mb', 0)):.1f} MB",
                         )
                     )
 
@@ -801,7 +801,9 @@ class ConfigDialogMixin:
 
             self.transcription_service.adapt_engine = self.transcription_service._build_adapt_engine()
             self.cloud_engine = _CCE(
-                self.config["colab_url"], self.config["colab_key"], self.config.get("whisper_language", "auto")
+                self.config["colab_url"],
+                self.config["colab_key"],
+                self.config.get("whisper_language", "es"),
             )
             self.docs_exporter = _GDE(self.config["google_creds_path"])
             self._update_adapt_status()

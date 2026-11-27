@@ -10,7 +10,7 @@ que el usuario debe tomar si la correccion automatica no es suficiente.
 Flujo tipico en la app:
     fixes, fixed_audio = solve_audio_issues(raw_buffer, report)
     for fix in fixes:
-        log(f"{fix.description}: {fix.before_metric:.4f} -> {fix.after_metric:.4f}")
+        log(f"{fix.description}: {fix.before:.4f} -> {fix.after:.4f}")
 """
 
 from dataclasses import dataclass
@@ -39,9 +39,14 @@ class SoundFix:
     success: bool = True  # Si la correccion se pudo aplicar
 
 
-def _apply_gain(audio: np.ndarray, target_rms: float = 0.12) -> np.ndarray:
+def _apply_gain(audio: np.ndarray, target_rms: float = 0.12, sr: int = 16000) -> np.ndarray:
     """Aplica ganancia para llevar el RMS p90 a un nivel objetivo."""
-    current_rms = float(np.sqrt(np.mean(audio**2)))
+    win = max(1, int(sr * 0.1))
+    frames = [
+        float(np.sqrt(np.mean(audio[i : i + win] ** 2)))
+        for i in range(0, max(len(audio) - win + 1, 0), max(win // 2, 1))
+    ]
+    current_rms = float(np.percentile(frames, 90)) if frames else float(np.sqrt(np.mean(audio**2)))
     if current_rms < 1e-10:
         return audio  # No se puede boostear silencio
     gain = target_rms / current_rms
@@ -163,7 +168,7 @@ def solve_audio_issues(
         # Si el usuario tiene ganancia manual en config, usarla
         if config and config.get("mic_gain", 1.0) > 1.0:
             target = min(config["mic_gain"] * 0.12, 0.3)  # respetar tope
-        audio = _apply_gain(audio, target_rms=target)
+        audio = _apply_gain(audio, target_rms=target, sr=sr)
         new_rms = float(np.sqrt(np.mean(audio**2)))
         # Recalcular p90
         frames = []
@@ -227,7 +232,7 @@ def solve_audio_issues(
             current_rms = float(np.sqrt(np.mean(audio**2)))
             target = current_rms * user_gain
             if target < 0.5:  # no mas de nivel 0.5
-                audio = _apply_gain(audio, target_rms=min(target, 0.3))
+                audio = _apply_gain(audio, target_rms=min(target, 0.3), sr=sr)
                 new_rms = float(np.sqrt(np.mean(audio**2)))
                 fixes.append(
                     SoundFix(

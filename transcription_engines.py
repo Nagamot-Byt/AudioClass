@@ -19,6 +19,10 @@ class TranscriptionBackend(ABC):
     Centraliza el contrato que debe cumplir cualquier implementacion local
     (whisper openai, faster-whisper, etc.) para que la UI/servicios puedan
     usarlas de forma intercambiable sin acoplarse a la implementacion.
+
+    Contrato de callbacks: ``progress_callback(current, total, msg)`` y
+    ``partial_callback(texto_acumulado)`` (un solo argumento) para TODOS los
+    motores, incluido el cloud (que acepta el parametro y lo ignora).
     """
 
     @abstractmethod
@@ -50,6 +54,9 @@ class TranscriptionEngine:
     requires_key: bool = False
     requires_url: bool = False
     description: str = ""
+    # "stt" = motor de voz real; "adaptation" = proveedor de analisis de texto
+    # (Gemini/OpenAI). Estos ultimos NO pueden usarse para transcribir audio.
+    kind: str = "stt"
 
 
 # ── Registro de motores ───────────────────────────────────────────────────
@@ -79,13 +86,15 @@ TRANSCRIPTION_ENGINES = {
         name="Gemini (Google AI)",
         key="gemini",
         requires_key=True,
-        description="Transcripcion remota via Google Gemini. Rapido y preciso.",
+        description="Analisis academico de texto con Gemini (NO transcribe audio).",
+        kind="adaptation",
     ),
     "openai": TranscriptionEngine(
         name="OpenAI (GPT)",
         key="openai",
         requires_key=True,
-        description="Transcripcion remota via OpenAI API. Alta calidad.",
+        description="Analisis academico de texto con GPT (NO transcribe audio).",
+        kind="adaptation",
     ),
     "colab": TranscriptionEngine(
         name="Colab (GPU remota)",
@@ -109,21 +118,18 @@ def select_engine(config):
     """
     mode = config.get("transcription_mode") or config.get("mode", "local")
 
+    # Gemini/OpenAI son proveedores de ANALISIS, no motores de voz: nunca se
+    # deben seleccionar aqui aunque tengan API key configurada.
+    if mode in ("gemini", "openai"):
+        return None, None
+
     if mode == "parakeet":
         return "parakeet", TRANSCRIPTION_ENGINES["parakeet"]
-    elif mode == "local":
+    if mode == "local":
         return "local", TRANSCRIPTION_ENGINES["local"]
-    elif mode == "local_whisper":
+    if mode == "local_whisper":
         return "local_whisper", TRANSCRIPTION_ENGINES["local_whisper"]
-    elif mode == "gemini":
-        if config.get("gemini_api_key"):
-            return "gemini", TRANSCRIPTION_ENGINES["gemini"]
-        return None, None
-    elif mode == "openai":
-        if config.get("openai_api_key"):
-            return "openai", TRANSCRIPTION_ENGINES["openai"]
-        return None, None
-    elif mode == "cloud":
+    if mode in ("cloud", "colab"):
         if config.get("colab_url"):
             return "colab", TRANSCRIPTION_ENGINES["colab"]
         return None, None
@@ -132,11 +138,13 @@ def select_engine(config):
     return "local", TRANSCRIPTION_ENGINES["local"]
 
 
-def get_available_engines(config):
-    """Devuelve la lista de motores disponibles segun la config.
+def get_available_engines(config, include_adaptation=False):
+    """Devuelve la lista de motores de voz disponibles segun la config.
 
     Args:
         config: Dict de configuracion.
+        include_adaptation: incluye tambien los proveedores de analisis de
+            texto (Gemini/OpenAI), que NO son motores de transcripcion.
 
     Returns:
         Lista de tuplas (key, engine, available) donde available indica
@@ -144,6 +152,8 @@ def get_available_engines(config):
     """
     result = []
     for key, engine in TRANSCRIPTION_ENGINES.items():
+        if engine.kind != "stt" and not include_adaptation:
+            continue
         available = True
         if engine.requires_key:
             if key == "gemini":

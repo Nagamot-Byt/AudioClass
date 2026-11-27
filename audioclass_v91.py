@@ -172,10 +172,16 @@ from config_manager import (
     OUTPUT_DIR as _CM_OUTPUT_DIR,
 )
 from config_manager import (
+    get_colab_model as _get_colab_model,
+)
+from config_manager import (
     load_config as _cm_load_config,
 )
 from config_manager import (
     save_config as _cm_save_config,
+)
+from config_manager import (
+    set_colab_model as _set_colab_model,
 )
 
 # OUTPUT_DIR/CONFIG_PATH de este namespace (tests overridean ac.CONFIG_PATH).
@@ -326,24 +332,17 @@ def _mic_device_id_for(cfg):
     usar el predeterminado del sistema. Se re-resuelve en cada uso por si el
     dispositivo cambio (desenchufado, reordenado, nombre del driver distinto):
     primero coincidencia exacta del nombre, luego parcial. Si el microfono
-    configurado ya no existe, cae al default. Si no hay configurado, prioriza
-    automaticamente microfonos USB/headset si estan conectados. cfg es el dict
-    de config (los stubs de tests pasan {})."""
+    configurado ya no existe, cae al default. Vacio = predeterminado del
+    sistema (la deteccion explicita de microfono externo la hace el asistente
+    y se persiste como nombre). cfg es el dict de config (los stubs de tests
+    pasan {})."""
     name = str((cfg or {}).get("mic_device") or "").strip()
+    if not name:
+        return None
     try:
         import sounddevice as sd
 
         devs = sd.query_devices()
-        if not name:
-            # Si no hay microfono configurado explicitamente, buscar si hay
-            # un headset o microfono USB externo conectado para priorizarlo
-            for i, d in enumerate(devs):
-                if d["max_input_channels"] >= 1:
-                    d_lower = str(d["name"]).lower()
-                    if any(k in d_lower for k in ("usb", "headset", "auricular", "wireless", "extern")):
-                        return i
-            return None
-
         for i, d in enumerate(devs):
             if d["max_input_channels"] >= 1 and str(d["name"]) == name:
                 return i
@@ -592,7 +591,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             self.cloud_engine = CloudColabEngine(
                 self.config.get("colab_url", ""),
                 self.config.get("colab_key", ""),
-                self.config.get("whisper_language", "auto"),
+                self.config.get("whisper_language", "es"),
             )
             self.docs_exporter = GoogleDocsExporter(self.config.get("google_creds_path", ""))
 
@@ -1089,7 +1088,11 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         self.config["first_run"] = False
         save_config(self.config)
 
-        self.transcription_service.pipeline = AudioPipeline(self.config["audio_profile"])
+        self.transcription_service.pipeline = AudioPipeline(
+            self.config["audio_profile"],
+            bool(self.config.get("fast_mode", False)),
+            bool(self.config.get("use_vad", True)),
+        )
         self.transcription_service.adapt_engine = self.transcription_service._build_adapt_engine()
 
         self.wizard.destroy()
@@ -1239,12 +1242,12 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         modo = self.config.get("transcription_mode", "local")
         bat = " · 🔋 Batería" if self.config.get("battery_saver", False) else ""
         if modo == "cloud":
-            modelo = self.config.get("cloud_model", "large-v3")
+            modelo = _get_colab_model(self.config)
         elif modo == "parakeet":
             modelo = "Parakeet TDT 0.6B (INT8)"
         else:
             modelo = self.config.get("local_model", "base")
-        txt = f"Materia: {materia} · Perfil: {perfil} · Motor: {modo} ({modelo}) · Idioma: {self.config.get('whisper_language', 'auto')}{bat}"
+        txt = f"Materia: {materia} · Perfil: {perfil} · Motor: {modo} ({modelo}) · Idioma: {self.config.get('whisper_language', 'es')}{bat}"
         try:
             if hasattr(self, "lcfg_sum") and self.lcfg_sum.winfo_exists():
                 self.lcfg_sum.configure(text=txt)
@@ -1276,6 +1279,18 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         self._update_cfg_summary()
         msg = "Modo Batería activado (solo grabará, transcripción diferida)" if val else "Modo Batería desactivado"
         self._show_toast(msg, kind="ok" if val else "info")
+
+    def _toggle_pipeline_flags(self):
+        """Persiste y aplica los switches Rapido/VAD al pipeline de audio."""
+        fast = bool(self.fast_var.get() if hasattr(self, "fast_var") else False)
+        vad = bool(self.vad_var.get() if hasattr(self, "vad_var") else True)
+        self.config["fast_mode"] = fast
+        self.config["use_vad"] = vad
+        save_config(self.config)
+        self.transcription_service.pipeline = AudioPipeline(
+            self.config.get("audio_profile", "Clase Universitaria"), fast, vad
+        )
+        self._update_cfg_summary()
 
     def _toggle_advanced(self):
         """Alterna entre Modo Guiado (solo lo esencial) y vista completa."""
@@ -1324,11 +1339,14 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
                     self.model_var.set(local_mod)
                 except Exception:
                     pass
-            if not isinstance(self.transcription_service.local_engine, LocalWhisperEngine):
+            local_engine = self.transcription_service.local_engine
+            if isinstance(local_engine, LocalWhisperEngine) and getattr(local_engine, "model_name", None) != local_mod:
+                self.transcription_service.set_local_model(local_mod, self.config.get("whisper_language", "es"))
+            elif not isinstance(local_engine, LocalWhisperEngine):
                 self.transcription_service.unload_engines()
-                self.transcription_service.local_engine = LocalWhisperEngine(
-                    local_mod, self.config.get("whisper_language", "auto")
-                )
+                kwargs = self.transcription_service._local_engine_kwargs()
+                kwargs["model_name"] = local_mod
+                self.transcription_service.local_engine = LocalWhisperEngine(**kwargs)
                 self.transcription_service.local_engine.load(callback=self._on_model_loaded)
             self._cfg_lbl(self.lmodel, f"Local: {self.model_var.get()}", C["muted"])
             if hasattr(self, "lconn"):
@@ -1342,7 +1360,9 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
                     pass
             if not isinstance(self.transcription_service.local_engine, SherpaParakeetEngine):
                 self.transcription_service.unload_engines()
-                self.transcription_service.local_engine = SherpaParakeetEngine()
+                self.transcription_service.local_engine = SherpaParakeetEngine(
+                    language=self.config.get("whisper_language", "es")
+                )
                 self.transcription_service.local_engine.load(callback=self._on_model_loaded)
             ready = getattr(self.transcription_service.local_engine, "ready", False)
             self._cfg_lbl(
@@ -1353,7 +1373,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             if hasattr(self, "lconn"):
                 self._cfg_lbl(self.lconn, "Parakeet TDT · CPU", C["head_text"])
         else:
-            cloud_mod = self.config.get("cloud_model", "large-v3")
+            cloud_mod = _get_colab_model(self.config)
             if hasattr(self, "cmb_model"):
                 try:
                     self.cmb_model.configure(values=["large-v3", "large-v2", "medium"], state="normal")
@@ -1374,7 +1394,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         """Cambia el modelo según el motor activo."""
         mode = self.mode_var.get() if hasattr(self, "mode_var") else self.config.get("transcription_mode", "local")
         if mode == "cloud":
-            self.config["cloud_model"] = name
+            _set_colab_model(self.config, name)
             save_config(self.config)
             self._update_cfg_summary()
             if self.config.get("colab_url"):
@@ -1391,23 +1411,27 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         self.config["local_model"] = name
         save_config(self.config)
         self.transcription_service.unload_engines()
-        self.transcription_service.local_engine = LocalWhisperEngine(name, self.config.get("whisper_language", "auto"))
+        kwargs = self.transcription_service._local_engine_kwargs()
+        kwargs["model_name"] = name
+        self.transcription_service.local_engine = LocalWhisperEngine(**kwargs)
         self._update_cfg_summary()
         self.transcription_service.local_engine.load(callback=self._on_model_loaded)
         self._cfg_lbl(self.lmodel, f"Cargando {name}...", C["warn"])
 
     def _chlang(self, name):
-        """Cambia el idioma de whisper: 'auto' detecta solo, ISO lo fuerza.
-        Aplica a ambos motores (local y cloud) y no recarga el modelo (el
-        idioma se resuelve en cada transcribe)."""
-        self.config["whisper_language"] = name
+        """Cambia el idioma de transcripcion: 'auto' detecta solo, ISO lo fuerza.
+        Aplica al motor local poseido por TranscriptionService y al cloud, sin
+        recargar modelos (el idioma se resuelve en cada transcribe)."""
+        lang = (name or "es").strip().lower()
+        self.config["whisper_language"] = lang
         save_config(self.config)
-        if hasattr(self, "local_engine"):
-            self.transcription_service.local_engine.language = name
-        if hasattr(self, "cloud_engine"):
-            self.cloud_engine.language = name
+        service = getattr(self, "transcription_service", None)
+        if service is not None:
+            service.set_language(lang)
+        if hasattr(self, "cloud_engine") and self.cloud_engine is not None:
+            self.cloud_engine.language = lang
         self._update_cfg_summary()
-        self._apptxt(f"\nIdioma de transcripción: {'auto (detecta el idioma)' if name == 'auto' else name}\n")
+        self._apptxt(f"\nIdioma de transcripción: {'auto (detecta el idioma)' if lang == 'auto' else lang}\n")
 
     def _on_model_loaded(self, status, msg):
         """Metodo interno: on model loaded."""
@@ -2412,16 +2436,6 @@ CONSEJOS:
         if not self._disk_ok(100):
             self._msg("warning", "Espacio", "Necesitas 100 MB libres.")
             return
-        try:
-            sd.check_input_settings(
-                device=_mic_device_id_for(getattr(self, "config", None) or {}),
-                samplerate=SAMPLE_RATE,
-                channels=CHANNELS,
-                dtype=DTYPE,
-            )
-        except Exception as e:
-            self._msg("error", "Microfono", str(e))
-            return
         # Si la prueba de microfono esta corriendo, abortarla: dos InputStreams
         # simultaneos pueden fallar en algunos host APIs de PortAudio.
         if getattr(self, "_mic_busy", False):
@@ -2473,6 +2487,7 @@ CONSEJOS:
                             configured_dev = compat["device_id"]
 
             win = int(0.1 * probe_sr)
+            win_measure = int(0.1 * SAMPLE_RATE)
             buf = []
 
             def cb(indata, frames, ti, status):
@@ -2505,7 +2520,7 @@ CONSEJOS:
             pipe = getattr(getattr(self, "transcription_service", None), "pipeline", getattr(self, "pipeline", None))
             if buf and pipe:
                 raw0 = np.concatenate(buf).flatten()
-                fr0 = pipe._frame_rms(raw0.astype(np.float64), win, win // 2)
+                fr0 = pipe._frame_rms(raw0.astype(np.float64), win_measure, win_measure // 2)
                 first_p90 = float(np.percentile(fr0, 90)) if len(fr0) else 0.0
 
             # Si el mic configurado da silencio, auto-detectar el mejor microfono.
@@ -2545,6 +2560,7 @@ CONSEJOS:
                         if best_id < len(devs):
                             found_name = str(devs[best_id]["name"])
                             self.config["mic_device"] = found_name
+                            save_config(self.config)
                             self.q.put(("status", f"Mic auto-detectado: {found_name}"))
                     except Exception:
                         pass
@@ -2555,7 +2571,7 @@ CONSEJOS:
             # en silencio. Solo es None si no hubo NINGUN audio en absoluto.
             if buf and pipe:
                 raw = np.concatenate(buf).flatten()
-                fr = pipe._frame_rms(raw.astype(np.float64), win, win // 2)
+                fr = pipe._frame_rms(raw.astype(np.float64), win_measure, win_measure // 2)
                 p90 = float(np.percentile(fr, 90)) if len(fr) else 0.0
             elif first_p90 is not None:
                 p90 = first_p90
@@ -3429,6 +3445,7 @@ CONSEJOS:
 
             # #8 Metadata por grabacion: JSON junto a los WAV con duracion,
             # perfil, modelo y metricas de calidad (para el historial e informes).
+            meta: dict = {}
             try:
                 meta = {
                     "fecha": ts,
@@ -3441,8 +3458,6 @@ CONSEJOS:
                     "vu_low": getattr(self, "vu_low", 0),
                     "vu_static": bool(getattr(self, "vu_static", False)),
                 }
-                with open(os.path.join(OUTPUT_DIR, f"{prefix}.json"), "w", encoding="utf-8") as f:
-                    json.dump(meta, f, indent=2, ensure_ascii=False)
             except Exception:
                 log_exc("metadata")
 
@@ -3482,30 +3497,29 @@ CONSEJOS:
                 )
 
             # --- VERIFICACION DE CALIDAD DE AUDIO (anti-fallo) ---
+            final_qa = None
             if AUDIO_QA:
                 try:
-                    # Verificar calidad del audio crudo (antes del pipeline)
                     qa_report = check_audio_quality(raw, sr=SAMPLE_RATE, config=self.config)
+                    final_qa = qa_report
                     self.q.put(("log", "\n--- Verificacion de calidad de audio ---\n"))
                     self.q.put(("log", format_report_text(qa_report) + "\n"))
 
-                    # Aplicar correcciones automaticas si hay problemas
                     if qa_report.auto_fixable or qa_report.verdict != "OK":
                         fixes, raw_fixed = solve_audio_issues(raw, sr=SAMPLE_RATE, report=qa_report, config=self.config)
                         if fixes:
                             self.q.put(("log", format_fix_report(fixes) + "\n"))
-                            # Re-procesar con el audio corregido
                             raw = raw_fixed
                             rp_fixed = os.path.join(OUTPUT_DIR, f"{prefix}_corregido.wav")
                             self._savewav(rp_fixed, raw)
-                            # Re-ejecutar pipeline con audio corregido
                             proc = self.transcription_service.pipeline.process(raw, progress_callback=progress)
                             pp = os.path.join(OUTPUT_DIR, f"{prefix}_mejorado.wav")
                             self._savewav(pp, proc)
                             self.last_path = pp
+                            final_qa = check_audio_quality(raw, sr=SAMPLE_RATE, config=self.config)
+                            self.q.put(("log", f"\nCalidad tras la corrección: {final_qa.verdict}\n"))
                             self.q.put(("log", "Audio corregido y re-procesado.\n"))
 
-                    # Mostrar acciones manuales si hay problemas no auto-fixeables
                     if qa_report.verdict != "OK":
                         manual = suggest_manual_actions(qa_report)
                         if (
@@ -3515,23 +3529,25 @@ CONSEJOS:
                             self.q.put(("log", "\nAcciones recomendadas:\n"))
                             for act in manual:
                                 self.q.put(("log", f"  {act}\n"))
-
-                    # Guardar reporte de calidad en metadata
-                    try:
-                        meta["quality"] = {
-                            "verdict": qa_report.verdict,
-                            "rms_p90": round(qa_report.rms_p90, 4),
-                            "peak": round(qa_report.peak, 4),
-                            "snr_db": round(qa_report.snr_db, 1),
-                            "clipping_pct": round(qa_report.clipping_pct, 2),
-                            "silence_ratio": round(qa_report.silence_ratio, 2),
-                            "issues": qa_report.issues,
-                        }
-                    except Exception:
-                        pass
                 except Exception as e_qa:
                     log_exc("audio quality check")
                     self.q.put(("log", f"Verificacion de calidad: error interno ({e_qa})\n"))
+
+            try:
+                if final_qa is not None:
+                    meta["quality"] = {
+                        "verdict": final_qa.verdict,
+                        "rms_p90": round(final_qa.rms_p90, 4),
+                        "peak": round(final_qa.peak, 4),
+                        "snr_db": round(final_qa.snr_db, 1),
+                        "clipping_pct": round(final_qa.clipping_pct, 2),
+                        "silence_ratio": round(final_qa.silence_ratio, 2),
+                        "issues": final_qa.issues,
+                    }
+                with open(os.path.join(OUTPUT_DIR, f"{prefix}.json"), "w", encoding="utf-8") as f:
+                    json.dump(meta, f, indent=2, ensure_ascii=False)
+            except Exception:
+                log_exc("metadata")
 
             self.q.put(("status", "Listo para transcribir"))
             self.q.put(("enable_rec", None))
@@ -3716,9 +3732,13 @@ CONSEJOS:
                 if txt:
                     self.q.put(("partial", str(txt)))
 
-            result = self.transcription_service.local_engine.transcribe(
+            result = self.transcription_service.transcribe(
                 path, True, cancel_event=self.stop_ev, progress_callback=progress, partial_callback=partial
             )
+
+            fallback_msg = getattr(self.transcription_service.local_engine, "model_fallback", None)
+            if fallback_msg:
+                self.q.put(("log", f"\nAviso: {fallback_msg}\n"))
 
             if result.get("cancelled"):
                 self.q.put(("log", "\nCancelado.\n"))
@@ -4672,8 +4692,8 @@ CONSEJOS:
                         bullet = bl if bl.startswith(("•", "-", "*", "1.", "2.", "3.", "4.", "5.")) else "• " + bl
                         paras.append(self._docx_p(bullet, size=20))
                     paras.append(self._docx_p(""))
-                paras.append(self._docx_heading("Transcripción Completa", size=26))
-                paras.append(self._docx_p(""))
+            paras.append(self._docx_heading("Transcripción Completa", size=26))
+            paras.append(self._docx_p(""))
 
             # Cuerpo: numeracion + timestamps en monospace
             for i, (st, en, txt) in enumerate(lines, 1):
@@ -5270,10 +5290,11 @@ CONSEJOS:
                     label = "🎙️ Mic: Débil"
                 else:
                     label = "🎙️ Mic: Sin señal"
+                txt_col = "#0F172A" if status_kind == "warn" else "#FFFFFF"
                 if CTK:
-                    btn.configure(text=label, fg_color=col)
+                    btn.configure(text=label, fg_color=col, text_color=txt_col)
                 else:
-                    btn.configure(text=label, bg=col)
+                    btn.configure(text=label, bg=col, fg=txt_col)
             except Exception:
                 pass
         if not silent:
@@ -5783,6 +5804,13 @@ CONSEJOS:
                 if os.path.exists(getattr(self, "_rec_raw_path", "")):
                     os.remove(self._rec_raw_path)
                     self._rec_raw_path = ""
+            except Exception:
+                pass
+        # Liberar modelos (RAM/VRAM) antes de cerrar, no solo al cambiar de motor.
+        service = getattr(self, "transcription_service", None)
+        if service is not None:
+            try:
+                service.unload_engines(force=True)
             except Exception:
                 pass
         self.destroy()
@@ -6317,7 +6345,7 @@ if __name__ == "__main__":
             # Usa el modelo POR DEFECTO de la config (ahora 'base'): el selftest
             # del despliegue valida asi el modelo real que recibe el usuario.
             eng = LocalWhisperEngine(
-                load_config().get("local_model", "base"), load_config().get("whisper_language", "auto")
+                load_config().get("local_model", "base"), load_config().get("whisper_language", "es")
             )
             msgs = []
 

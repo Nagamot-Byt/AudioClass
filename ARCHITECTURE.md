@@ -94,7 +94,7 @@ AudioClass is a desktop application for audio transcription and analysis, built 
 - Integration tests: `test_integration_v91.py` (7 tests, services/App structure)
 - Real model tests: `test_real_models.py` (Whisper tiny + real audio)
 - Stress tests: `test_stress_transcripcion.py` (deterministic with fixed seed)
-- CI: `run_ci_suite.py` (21 tests, parity guard with workflow)
+- CI: `run_ci_suite.py` (31 tests, parity guard with workflow)
 
 ## ADR-009: Type Checking Strategy
 

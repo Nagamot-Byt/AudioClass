@@ -629,7 +629,7 @@ def build_config_bar(app: App, parent):
 
     # Idioma
     app._lbl(cfg, "Idioma:", font=(app.FB, 12)).pack(side="left", padx=(0, 6), pady=12)
-    app.lang_var = tk.StringVar(value=app.config.get("whisper_language", "auto"))
+    app.lang_var = tk.StringVar(value=app.config.get("whisper_language", "es"))
     _langs = ["auto", "es", "en", "pt", "fr", "de", "it"]
     if CTK:
         app.cmb_lang = ctk.CTkOptionMenu(
@@ -640,25 +640,44 @@ def build_config_bar(app: App, parent):
     app.cmb_lang.pack(side="left", padx=(0, 20), pady=12)
 
     # Switches: Rapido + VAD
-    app.fast_var = tk.BooleanVar(value=False)
+    app.fast_var = tk.BooleanVar(value=bool(app.config.get("fast_mode", False)))
     if CTK:
-        ctk.CTkSwitch(cfg, text="Rapido", variable=app.fast_var, font=(app.FB, 11)).pack(
-            side="left", padx=(0, 14), pady=12
-        )
+        ctk.CTkSwitch(
+            cfg,
+            text="Rapido",
+            variable=app.fast_var,
+            font=(app.FB, 11),
+            command=getattr(app, "_toggle_pipeline_flags", None),
+        ).pack(side="left", padx=(0, 14), pady=12)
     else:
-        tk.Checkbutton(cfg, text="Rapido", variable=app.fast_var, bg=C["card"], fg=C["text"]).pack(
-            side="left", padx=(0, 14), pady=12
-        )
+        tk.Checkbutton(
+            cfg,
+            text="Rapido",
+            variable=app.fast_var,
+            bg=C["card"],
+            fg=C["text"],
+            command=getattr(app, "_toggle_pipeline_flags", None),
+        ).pack(side="left", padx=(0, 14), pady=12)
 
-    app.vad_var = tk.BooleanVar(value=True)
+    app.vad_var = tk.BooleanVar(value=bool(app.config.get("use_vad", True)))
     if CTK:
-        ctk.CTkSwitch(cfg, text="VAD", variable=app.vad_var, font=(app.FB, 11), progress_color=C["ok"]).pack(
-            side="left", padx=(0, 15), pady=12
-        )
+        ctk.CTkSwitch(
+            cfg,
+            text="VAD",
+            variable=app.vad_var,
+            font=(app.FB, 11),
+            progress_color=C["ok"],
+            command=getattr(app, "_toggle_pipeline_flags", None),
+        ).pack(side="left", padx=(0, 15), pady=12)
     else:
-        tk.Checkbutton(cfg, text="VAD", variable=app.vad_var, bg=C["card"], fg=C["text"]).pack(
-            side="left", padx=(0, 15), pady=12
-        )
+        tk.Checkbutton(
+            cfg,
+            text="VAD",
+            variable=app.vad_var,
+            bg=C["card"],
+            fg=C["text"],
+            command=getattr(app, "_toggle_pipeline_flags", None),
+        ).pack(side="left", padx=(0, 15), pady=12)
 
     # Modo Ahorro de Batería (solo grabar, transcripción diferida)
     app.battery_saver_var = tk.BooleanVar(value=bool(app.config.get("battery_saver", False)))

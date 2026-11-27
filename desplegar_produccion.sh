@@ -17,9 +17,10 @@
 #
 #  Fases:
 #    [0] Preflight        python + pyinstaller + assets + specs
-#    [1] Tests del fuente suite ÚNICA run_ci_suite.py (13 tests: UI, privacidad,
-#                        WCAG, Colab, motor, exportación, E2E, estrés, v10,
-#                        lang_auto, watchdog, benchmark) — la misma que el CI
+#    [1] Tests del fuente suite ÚNICA run_ci_suite.py (31 tests: UI, privacidad,
+#                        WCAG, Colab, motores/modelos, integración, exportación,
+#                        E2E, estrés, v10, lang_auto, watchdog, core, migración,
+#                        benchmark) — la misma que el CI
 #    [2] Build onefile    PyInstaller AudioClass_v91_onefile.spec -> dist_onefile/
 #    [3] Entregables      copia a "AudioClass COMPLETA v9.1.exe" + regenera el zip
 #    [4] Exe: selftest    --selftest-transcribe tts_clase.wav (texto real, 100%)
@@ -178,9 +179,11 @@ AUDIO_DUR=$("$PY" -c "from scipy.io import wavfile; sr,d=wavfile.read(r'$AUDIO_T
 log "  Audio de prueba: $AUDIO_TEST (${AUDIO_DUR}s)"
 
 # ── [1] TESTS DEL FUENTE (suite ÚNICA compartida con el CI) ──────────────────
-# run_ci_suite.py es la ÚNICA fuente de verdad de la suite: los 13 tests
-# (UI smoke/v91, WCAG, privacidad, seguridad Colab, motor paralelo,
-# exportación, E2E de UI, estrés, v10, lang_auto, watchdog y benchmark).
+# run_ci_suite.py es la ÚNICA fuente de verdad de la suite: los 31 tests
+# (UI smoke/v91, WCAG, privacidad, seguridad Colab, gestor de modelos,
+# motores paralelo/cloud/parakeet, integración de transcripción, core,
+# migración de config, exportación, E2E de UI, estrés, v10, lang_auto,
+# watchdog, micrófono, piloto y benchmark).
 # ci.yml la consume igual -> CI y despliegue no pueden divergir.
 # Los tests GUI se envuelven con xvfb-run SOLO en Linux sin DISPLAY;
 # en Windows el display es nativo y no hace falta.

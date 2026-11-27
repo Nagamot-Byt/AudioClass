@@ -255,7 +255,8 @@ def check_wav_file(path: str, sr: int = 16000, config: dict | None = None) -> Au
             data = data.astype(np.float64)
         if data.ndim > 1:
             data = data[:, 0]  # mono
-        return check_audio_quality(data, sr=sr_file, config=config)
+        effective_sr = sr_file if sr_file and sr_file > 0 else sr
+        return check_audio_quality(data, sr=effective_sr, config=config)
     except Exception as e:
         report = AudioQualityReport()
         report.verdict = "FAIL"

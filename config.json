@@ -7,6 +7,8 @@
   "transcription_mode": "local",
   "local_model": "base",
   "whisper_language": "es",
+  "whisper_backend": "auto",
+  "vad_filter": true,
   "gemini_model": "flash",
   "adapt_provider": "gemini",
   "openai_api_key": "",
@@ -32,7 +34,6 @@
   "mic_gain": 2.0,
   "colab_model": "large-v3",
   "_config_version": 5,
-  "cloud_model": "large-v3",
   "battery_saver": false,
   "last_subject": "General",
   "recent_subjects": [

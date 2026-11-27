@@ -70,22 +70,21 @@ def test_pipeline_profile_coverage():
 
 
 def test_transcription_service_build():
-    """TranscriptionService puede buildarse sin modelo real."""
+    """TranscriptionService.build() crea pipeline, motor local y adaptador."""
     from services.transcription_service import TranscriptionService
 
-    # Con config None, build() debe manejarse gracefully (no crashear por falta de modelo)
-    try:
-        # build() con config None: el servicio maneja el caso buscando modelo
-        ts = TranscriptionService(config={})
-        # Si crashea por modelo faltante, está bien siempre y cuando sea error controlado
-        # Lo importante es que no sea AttributeError o TypeError de estructura básica
-        print("  OK  TranscriptionService build() completó (puede pedir modelo)")
-    except Exception as e:
-        # Está bien que falle si no hay modelo, siempre y cuando no sea error de estructura
-        if "model" in str(e).lower() or "whisper" in str(e).lower():
-            print(f"  OK  TranscriptionService espera modelo (error controlado: {type(e).__name__})")
-        else:
-            raise
+    cfg = {
+        "local_model": "tiny",
+        "whisper_language": "es",
+        "transcription_mode": "local",
+    }
+    ts = TranscriptionService(config=cfg).build()
+    assert ts.pipeline is not None, "build() debe crear el pipeline de audio"
+    assert ts.local_engine is not None, "build() debe crear el motor local"
+    assert ts.local_engine.model_name == "tiny", ts.local_engine.model_name
+    assert ts.local_engine.language == "es", ts.local_engine.language
+    assert ts.adapt_engine is not None, "build() debe crear el motor de adaptacion"
+    print("  OK  TranscriptionService build() creó pipeline, motor y adaptador")
 
 
 def test_mic_service_core():

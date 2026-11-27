@@ -44,7 +44,7 @@ models_ct2/base/               # Modelo Whisper base (CT2)
 
 # === CI/CD ===
 .github/workflows/
-  ci.yml                       # CI: 16 tests en ubuntu
+  ci.yml                       # CI: 31 tests en ubuntu
   release.yml                  # Release: builds 3 plataformas + AppImage
 
 # === SPECS PYINSTALLER ===
@@ -60,8 +60,8 @@ build_mac.sh                   # Build macOS
 build.bat                      # Build Windows (doble clic)
 build_appimage.sh              # Build AppImage Linux
 
-# === TESTS (16 en suite) ===
-run_ci_suite.py                # Suite de tests (16 tests)
+# === TESTS (31 en suite) ===
+run_ci_suite.py                # Suite de tests (31 tests)
 test_api_integration.py        # Tests mocked API (Gemini/OpenAI)
 test_config_manager.py         # Tests config manager
 test_refactored_modules.py     # Tests modulos extraidos
@@ -110,7 +110,7 @@ pip install pyinstaller
 ## 4. Tests
 
 ```bash
-# Suite completa (16 tests)
+# Suite completa (31 tests)
 python run_ci_suite.py
 
 # Test individual
@@ -133,7 +133,7 @@ xvfb-run -a python audioclass_v91.py --e2e-ui mic
 
 ### ci.yml (ubuntu)
 - Corre en cada push/PR
-- 16 tests: ui_smoke, ui_v91, wcag, privacy, colab, code_signing, refactored_modules, parallel, export, e2e_ui, stress, v10, lang_auto, watchdog, config_manager, api_integration
+- 31 tests: ui_smoke, ui_v91, wcag_contrast, privacy_consent, colab_server_security, code_signing, refactored_modules, model_manager, parallel_transcribe, export_docx_pdf, academic_exports, e2e_ui, stress_transcripcion, mejoras_v10, lang_auto, watchdog, config_manager, api_integration, mic_detection, mic_probe_warning, mic_opt_integration, mic_troubleshooter, transcribe_stub, audio_quality_solver, quality_gate_e2e, exe_has_modules, pilot_features, transcription_integration, core_units, config_migration, benchmark_models
 
 ### release.yml (3 plataformas + AppImage)
 - Se dispara con tag `v*`
@@ -206,7 +206,7 @@ eb17696 refactor: extract recording_engine, transcription_engines, export_utils
 | **Optimizador de microfono** | `optimizar_mic.py` | Windows COM |
 | **Configuracion persistente** | `config_manager.py` | load/save/encrypt (DPAPI) |
 | **Modelos Whisper** | `models_ct2/tiny/` y `models_ct2/base/` | CT2 format |
-| **Tests** | `test_*.py` | 16 tests en suite |
+| **Tests** | `test_*.py` | 31 tests en suite |
 | **CI/CD** | `.github/workflows/ci.yml` y `release.yml` | GitHub Actions |
 | **Build Windows** | `desplegar_produccion.sh` + `AudioClass_v91_onefile.spec` | |
 | **Build Linux** | `build_linux.sh` + `AudioClass_v91_linux.spec` | |

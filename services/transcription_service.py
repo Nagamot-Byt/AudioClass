@@ -49,17 +49,36 @@ class TranscriptionService:
             use_vad=cfg.get("use_vad", True),
         )
         mode = cfg.get("transcription_mode") or cfg.get("mode", "local")
+        kwargs = self._local_engine_kwargs()
         if mode == "parakeet":
             from audioclass_core import SherpaParakeetEngine
 
-            self.local_engine = SherpaParakeetEngine()
+            self.local_engine = SherpaParakeetEngine(language=kwargs["language"])
         else:
-            self.local_engine = LocalWhisperEngine(
-                model_name=cfg.get("local_model", "base"),
-                language=cfg.get("whisper_language", "auto"),
-            )
+            self.local_engine = LocalWhisperEngine(**kwargs)
         self.adapt_engine = self._build_adapt_engine()
         return self
+
+    def _local_engine_kwargs(self) -> dict:
+        """Parametros del motor local derivados de la configuracion activa."""
+        cfg = self.config
+        backend_cfg = str(cfg.get("whisper_backend", "auto") or "auto").strip().lower()
+        backend = backend_cfg if backend_cfg in ("faster", "openai") else None
+        return {
+            "model_name": cfg.get("local_model", "base"),
+            "language": cfg.get("whisper_language", "es") or "es",
+            "backend": backend,
+            "vad_filter": bool(cfg.get("vad_filter", True)),
+        }
+
+    def set_language(self, language: str) -> None:
+        """Aplica un cambio de idioma al motor local activo sin recargar modelos."""
+        lang = (language or "es").strip().lower()
+        self.config["whisper_language"] = lang
+        engine = self.local_engine
+        if engine is not None and hasattr(engine, "language"):
+            engine.language = lang
+        self.last_activity = time.time()
 
     def _build_adapt_engine(self):
         """Construye el motor de adaptacion segun adapt_provider y la API key.
@@ -76,17 +95,23 @@ class TranscriptionService:
             openai_model=cfg.get("openai_model", "mini"),
             ollama_url=cfg.get("ollama_url", "http://localhost:11434"),
             ollama_model=cfg.get("ollama_model", "qwen2.5"),
+            deepseek_api_key=cfg.get("deepseek_api_key", ""),
+            deepseek_model=cfg.get("deepseek_model", "chat"),
+            groq_api_key=cfg.get("groq_api_key", ""),
+            groq_model=cfg.get("groq_model", "llama3"),
         )
 
     def set_local_model(self, model_size: str, language: str | None = None):
         """Recrea el motor whisper local (cambio de modelo en caliente), liberando memoria previa."""
         self.unload_engines()
-        if language is None:
-            language = self.config.get("whisper_language", "auto")
-        self.local_engine = LocalWhisperEngine(model_size, language)
+        if language is not None:
+            self.config["whisper_language"] = language
+        kwargs = self._local_engine_kwargs()
+        kwargs["model_name"] = model_size
+        self.config["local_model"] = model_size
+        self.local_engine = LocalWhisperEngine(**kwargs)
         if self.on_model_loaded:
             self.local_engine.load(callback=self.on_model_loaded)
-        self.config["local_model"] = model_size
         self.last_activity = time.time()
 
     # ── Gestión de Ciclo de Vida y Memoria (VRAM/RAM) ─────────────────────

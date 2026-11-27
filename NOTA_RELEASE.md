@@ -37,7 +37,7 @@ AudioClass es una aplicación de escritorio para grabar clases y reuniones, tran
 
 ## Validación de calidad
 
-- Suite de regresión completa: **13/13 tests en verde** (UI, WCAG, privacidad, seguridad del servidor Colab, transcripción paralela, exportación DOCX/PDF, E2E de UI headless, estrés, mejoras v10, idioma 'auto', watchdog y benchmark de modelos) — en clone limpio, local y en el CI de GitHub (ubuntu).
+- Suite de regresión completa: **31/31 tests en verde** (UI, WCAG, privacidad, seguridad del servidor Colab, gestor de modelos, motores local/parakeet/cloud, integración de transcripción, core, migración de config, exportación DOCX/PDF, E2E de UI headless, estrés, mejoras v10, idioma, watchdog, micrófono, piloto y benchmark de modelos) — en clone limpio, local y en el CI de GitHub (ubuntu).
 - E2E de UI headless: **4/4 escenarios** (asistente, Configuración, widgets y micrófono) validados en ambos binarios empaquetados.
 - Selftest de transcripción local y contraste WCAG AA validados en los binarios compilados en GitHub Actions (Windows).
 - Pipeline automático (CI + Release) validado de punta a punta en la nube: compila, valida y publica el Release con sus assets sin intervención manual.

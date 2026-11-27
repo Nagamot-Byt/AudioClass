@@ -244,6 +244,24 @@ def main():
         ctk = None
 
     app = appmod.App()
+
+    class FakeText:
+        def __init__(self):
+            self.value = ""
+
+        def configure(self, *a, **k):
+            pass
+
+        def delete(self, *a):
+            self.value = ""
+
+        def insert(self, _idx, text):
+            self.value += str(text)
+
+        def get(self, *_a):
+            return self.value
+
+    app.adapt_txt = FakeText()
     app._msg = lambda kind, title, msg: print(f"  MSGBOX [{kind}] {title}: {msg}")
 
     def fake_ask(*a, **k):

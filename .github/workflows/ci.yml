@@ -2,10 +2,11 @@ name: CI
 
 # #10 — Regresión automática ampliada (2026-08): compila todos los .py y
 # ejecuta la suite de tests del núcleo mediante run_ci_suite.py, la ÚNICA
-# fuente de verdad de la lista y de la ejecución (13 tests: UI smoke/v91,
-# WCAG, privacidad, seguridad del servidor Colab, motor paralelo, exportación
-# DOCX/PDF, E2E de UI headless, estrés, mejoras v10, idioma 'auto', watchdog y
-# benchmark de modelos). Cada test es un paso nombrado que llama al driver en
+# fuente de verdad de la lista y de la ejecución (31 tests: UI smoke/v91,
+# WCAG, privacidad, seguridad del servidor Colab, gestor de modelos, motores
+# local/parakeet/cloud, integración de transcripción, core, migración de
+# config, exportación DOCX/PDF, E2E de UI headless, estrés, mejoras v10,
+# idioma, watchdog, micrófono, piloto y benchmark). Cada test es un paso nombrado que llama al driver en
 # modo test único, y un guard de paridad falla si los pasos de aquí no
 # coinciden exactamente con la lista del driver. desplegar_produccion.sh
 # fase [1] consume la misma suite completa, así que CI y despliegue no pueden
@@ -223,12 +224,16 @@ jobs:
         run: python -u run_ci_suite.py test_quality_gate_e2e
       - name: "Test módulos en exe (test_exe_has_modules)"
         run: python -u run_ci_suite.py test_exe_has_modules
+      - name: "Test funcionalidades piloto (test_pilot_features)"
+        run: python -u run_ci_suite.py test_pilot_features
+      - name: "Test integración de transcripción y modelos (test_transcription_integration)"
+        run: python -u run_ci_suite.py test_transcription_integration
+      - name: "Unit tests del core (test_core_units)"
+        run: python -u run_ci_suite.py test_core_units
+      - name: "Unit tests de migración config (test_config_migration)"
+        run: python -u run_ci_suite.py test_config_migration
       - name: "Test benchmark de modelos (test_benchmark_models)"
         run: python -u run_ci_suite.py test_benchmark_models
-      - name: "Unit tests del core (test_core_units)"
-        run: python -u test_core_units.py
-      - name: "Unit tests de migración config (test_config_migration)"
-        run: python -u test_config_migration.py
 
   coverage:
     name: Cobertura de código (pytest-cov)

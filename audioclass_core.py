@@ -381,12 +381,12 @@ class AudioPipeline:
                  transcripción streaming en tiempo real.
 
         Returns:
-            Array numpy float64 con el audio procesado.
+            Array numpy float32 con el audio procesado.
         """
         if len(audio) == 0:
-            return np.zeros(0, dtype=np.float64)
+            return np.zeros(0, dtype=np.float32)
         audio = audio.astype(np.float64)
-        steps = 9 if not self.fast_mode else 5
+        steps = 9
         step = 0
         long_audio = len(audio) / SAMPLE_RATE > self.long_audio_sec
 
@@ -738,11 +738,11 @@ class LocalWhisperEngine(TranscriptionBackend):
       * "faster"  -> faster-whisper (CTranslate2, int8): ~5x mas rapido en
         CPU y menos RAM. No soporta deepcopy (objeto C++), asi que cada
         worker carga su propia instancia WhisperModel (cache global topeado).
-      * "openai"  -> openai-whisper (torch): el exe compilado empaqueta
-        modelos .pt de openai y NO incluye faster-whisper, asi que en modo
-        frozen se fuerza "openai" (los .pt no los lee CTranslate2).
-    Se auto-elige al instanciar: faster en desarrollo (si esta instalado),
-    openai en el exe compilado. Se puede forzar con backend="...".
+      * "openai"  -> openai-whisper (torch): usa modelos .pt, disponible
+        tambien en el exe compilado como respaldo.
+    Se auto-elige al instanciar: faster si esta instalado y hay modelos CT2
+    (incluso en el exe, que los empaqueta); openai en caso contrario. Se puede
+    forzar con backend="...".
     """
 
     def __init__(
@@ -751,14 +751,18 @@ class LocalWhisperEngine(TranscriptionBackend):
         language: str = "es",
         backend: str | None = None,
         vad_filter: bool = True,
+        download_callback: Callable | None = None,
     ) -> None:
         self.model_name = model_name
+        self.requested_model = model_name
+        self.model_fallback = None
         # Idioma de transcripcion: "auto" = whisper detecta el idioma del audio
         # con detect_language; si no, un codigo ISO (es, en, pt, fr, ...) que
         # se fuerza en todos los chunks.
         self.language = (language or "es").strip().lower()
         self.backend = self._pick_backend(backend)
         self.vad_filter = vad_filter
+        self.download_callback = download_callback
         self.model = None
         self.loading = False
         self.ready = False
@@ -871,8 +875,30 @@ class LocalWhisperEngine(TranscriptionBackend):
 
         mgr = get_default_model_manager()
         eng_type = "ct2" if self.backend == "faster" else "whisper"
-        resolved = mgr.resolve_model_path(eng_type, self.model_name)
+        # Un modelo distinto del pedido nunca debe presentarse como el pedido:
+        # se busca solo el nombre exacto y, si hay callback de progreso, se
+        # descarga el modelo solicitado antes de caer en los respaldos del bundle.
+        resolved = mgr.resolve_model_path(eng_type, self.model_name, allow_fallback=False)
+        if not resolved and self.download_callback:
+            try:
+
+                def _dl(kind, msg):
+                    self.download_callback(kind, msg)
+
+                resolved = mgr.ensure_whisper_model(self.model_name, self.backend, progress_callback=_dl)
+            except Exception:
+                log_exc("descarga del modelo local")
+                resolved = None
         if resolved:
+            if str(resolved).endswith(".pt"):
+                resolved_name = os.path.splitext(os.path.basename(resolved))[0]
+            elif self.backend == "faster":
+                resolved_name = os.path.basename(os.path.normpath(resolved))
+            else:
+                resolved_name = None
+            if resolved_name and resolved_name != self.model_name:
+                self.model_fallback = f"Modelo '{self.requested_model}' no disponible; se usa '{resolved_name}'"
+                self.model_name = resolved_name
             return resolved
 
         if getattr(sys, "frozen", False):
@@ -881,12 +907,18 @@ class LocalWhisperEngine(TranscriptionBackend):
                 for name in (self.model_name, "tiny", "base"):
                     d = os.path.join(base, "models_ct2", name)
                     if os.path.isdir(d) and os.path.exists(os.path.join(d, "model.bin")):
+                        if name != self.requested_model:
+                            self.model_fallback = (
+                                f"Modelo '{self.requested_model}' no incluido; se usa '{name}' del bundle"
+                            )
                         self.model_name = name
                         return d
                 return self.model_name
             for name in (self.model_name, "tiny"):
                 p = os.path.join(base, "models", f"{name}.pt")
                 if os.path.exists(p):
+                    if name != self.requested_model:
+                        self.model_fallback = f"Modelo '{self.requested_model}' no incluido; se usa '{name}' del bundle"
                     self.model_name = name
                     return p
         return self.model_name
@@ -917,6 +949,8 @@ class LocalWhisperEngine(TranscriptionBackend):
             return
         self.loading = True
         self.unloaded_idle = False
+        if callback and self.download_callback is None:
+            self.download_callback = callback
 
         def _load():
             try:
@@ -1680,8 +1714,17 @@ class SherpaParakeetEngine(TranscriptionBackend):
     )
     MODEL_DIR_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 
-    def __init__(self, model_dir: str | None = None, num_threads: int | None = None) -> None:
+    def __init__(
+        self,
+        model_dir: str | None = None,
+        num_threads: int | None = None,
+        language: str = "es",
+    ) -> None:
         self.model_name = "parakeet-tdt-0.6b-v3"
+        # El modelo Parakeet desplegado esta especializado en espanol: "auto"
+        # no tiene sentido aqui, asi que se normaliza a "es" en los metadatos.
+        lang = (language or "es").strip().lower()
+        self.language = "es" if lang == "auto" else lang
         base_dir = os.path.dirname(os.path.abspath(__file__))
         self.target_dir = model_dir or os.path.join(base_dir, "models_parakeet")
         self.model_path = os.path.join(self.target_dir, self.MODEL_DIR_NAME)
@@ -1749,13 +1792,10 @@ class SherpaParakeetEngine(TranscriptionBackend):
             try:
                 if not self.is_model_available():
 
-                    def _dl_cb(count_bytes, total_bytes):
-                        if total_bytes > 0 and callback:
-                            pct = int((count_bytes / total_bytes) * 100)
-                            mb_curr = count_bytes / (1024 * 1024)
-                            mb_tot = total_bytes / (1024 * 1024)
+                    def _dl_cb(kind, msg):
+                        if callback:
                             try:
-                                callback("downloading", f"{pct}% ({mb_curr:.0f}/{mb_tot:.0f} MB)")
+                                callback(kind, msg)
                             except Exception:
                                 pass
 
@@ -1920,14 +1960,10 @@ class SherpaParakeetEngine(TranscriptionBackend):
 
             if partial_callback:
                 try:
+                    # Contrato unico con Whisper: partial_callback(texto_acumulado).
                     partial_text = " ".join(text_parts)
                     if partial_text.strip():
                         partial_callback(partial_text)
-                except TypeError:
-                    try:
-                        partial_callback(idx + 1, total, chunk_text)
-                    except Exception:
-                        pass
                 except Exception:
                     log_exc("streaming de texto parcial (parakeet)")
 
@@ -1942,11 +1978,11 @@ class SherpaParakeetEngine(TranscriptionBackend):
             "device": "cpu",
             "backend": "sherpa-onnx",
             "chunks": total,
-            "language": "es",
+            "language": getattr(self, "language", "es"),
         }
 
 
-class CloudColabEngine:
+class CloudColabEngine(TranscriptionBackend):
     """Motor de transcripción vía Google Colab (Medium/Large)."""
 
     def __init__(self, url="", api_key="", language="es"):
@@ -1971,7 +2007,20 @@ class CloudColabEngine:
         except Exception as e:
             return False, str(e)
 
-    def transcribe(self, audio_path, timestamps=False, cancel_event=None, progress_callback=None):
+    def transcribe(
+        self,
+        audio_path,
+        timestamps=False,
+        cancel_event=None,
+        progress_callback=None,
+        check_silence=True,
+        partial_callback=None,
+    ):
+        """Cumple la interfaz TranscriptionBackend.
+
+        check_silence/partial_callback se aceptan por contrato: el servidor
+        Colab ya aplica su propia pre-validacion y no emite texto parcial.
+        """
         import requests
 
         endpoint = f"{self.url}/transcribe_ts" if timestamps else f"{self.url}/transcribe"
@@ -1998,6 +2047,10 @@ class CloudColabEngine:
             return result
         else:
             return {"error": f"HTTP {r.status_code}: {r.text[:200]}"}
+
+    def unload(self) -> None:
+        """El motor cloud no mantiene modelos en memoria local."""
+        self.connected = False
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -93,7 +93,7 @@ bash build_mac.sh --onefile
 ## Tests
 
 ```bash
-# Suite completa (20 tests)
+# Suite completa (31 tests)
 python run_ci_suite.py
 
 # Test individual
@@ -116,7 +116,7 @@ assets/audioclass_theme.json   # Tema de la interfaz
 models_ct2/tiny/               # Modelo Whisper tiny
 models_ct2/base/               # Modelo Whisper base
 
-.github/workflows/ci.yml       # CI: 20 tests en ubuntu
+.github/workflows/ci.yml       # CI: 31 tests en ubuntu
 .github/workflows/release.yml  # Release: builds 3 plataformas
 ```
 

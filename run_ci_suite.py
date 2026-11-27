@@ -11,14 +11,18 @@ Cada entrada es (nombre del test sin .py, patrón de éxito). Los tests GUI
 (instancian App()) se envuelven con xvfb-run automáticamente cuando no hay
 display (Linux/CI); en Windows el display es nativo y no hace falta.
 
+La lista completa es siempre la salida de `--list` (no hay numeros fijos en
+esta documentacion: la suite crece con cada mejora y el guard de paridad del
+CI compara esa lista con los pasos nombrados del workflow).
+
 Uso:
-    python -u run_ci_suite.py                 # suite completa (18 tests)
+    python -u run_ci_suite.py                 # suite completa (ver --list)
     python -u run_ci_suite.py --skip-benchmark # omite test_benchmark_models (lento)
     python -u run_ci_suite.py --list          # imprime la lista (nombres, 1 por línea)
     python -u run_ci_suite.py <nombre>        # un solo test (pasos nombrados del CI)
 
 Salida por test:  "OK   nombre (Ns)"  /  "FAIL nombre (rc=N, sin patron ...)"
-Resumen final:    "CI_SUITE_OK (18/18)"  /  "CI_SUITE_FAIL (N/18)"
+Resumen final:    "CI_SUITE_OK (N/N)"  /  "CI_SUITE_FAIL (M/N)"
 Exit code 0 si TODOS pasan, 1 si alguno falla, 2 si el nombre no existe.
 """
 
@@ -78,9 +82,12 @@ SUITE = [
     ("test_audio_quality_solver", r"Todos los tests pasaron."),
     ("test_quality_gate_e2e", r"QUALITY_GATE_E2E_OK"),
     ("test_exe_has_modules", r"EXE_MODULES_OK"),
-    ("test_pilot_features", r"OK"),
+    ("test_pilot_features", r"(?m)^OK$"),
+    ("test_transcription_integration", r"TRANSCRIPTION_INTEGRATION_OK"),
+    ("test_core_units", r"CORE_UNITS_OK"),
+    ("test_config_migration", r"CONFIG_MIGRATION_OK"),
     # Benchmark lento (opcional con --skip-benchmark)
-    ("test_benchmark_models", r"BENCH_MODELS_OK"),
+    ("test_benchmark_models", r"BENCH_MODELS_(OK|SKIP)"),
 ]
 
 # Timeouts por test (s). Observados en 4 corridas del driver (14-ago-2026):

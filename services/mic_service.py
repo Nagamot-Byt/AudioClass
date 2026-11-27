@@ -144,26 +144,41 @@ class MicTestMixin:
     def _mic_test_worker_inner(self):
         """Hilo de prueba: graba ~8s, procesa con el pipeline, envía métricas."""
         try:
+            import mic_troubleshooter as mt
             from audioclass_v91 import SAMPLE_RATE as SR
             from audioclass_v91 import _mic_device_id_for
 
             DUR = 8
-            win = int(0.1 * SR)
+            device = _mic_device_id_for(getattr(self, "config", None) or {})
+            stream_sr = SR
+            needs_resample = False
+            try:
+                sd.check_input_settings(device=device, samplerate=SR, channels=1, dtype=np.float32)
+            except Exception:
+                compat = mt.check_device_compatibility(device, target_sr=SR)
+                if compat.get("needs_resampling") and compat.get("native_sr"):
+                    stream_sr = compat["native_sr"]
+                    needs_resample = True
+                    if device is None and compat.get("device_id") is not None:
+                        device = compat["device_id"]
+            win = int(0.1 * stream_sr)
             buf = []
 
             def cb(indata, frames, ti, status):
                 x = indata.copy().flatten()
+                if needs_resample and len(x) > 0:
+                    x = mt.resample_audio(x, stream_sr, SR)
                 buf.append(x)
                 r = float(np.sqrt(np.mean(x.astype(np.float64) ** 2))) if len(x) else 0.0
                 self.q.put(("mic_lvl", r))
 
             with sd.InputStream(
-                samplerate=SR,
+                samplerate=stream_sr,
                 channels=1,
                 dtype=np.float32,
                 blocksize=win,
                 callback=cb,
-                device=_mic_device_id_for(getattr(self, "config", None) or {}),
+                device=device,
             ):
                 t0 = time.time()
                 while time.time() - t0 < DUR:
@@ -421,6 +436,14 @@ class MicTestMixin:
             if not use_om:
                 # ── Modo Linux / macOS (mic_troubleshooter) ─────────────────────
                 backend = mt.detect_backend()
+                if not use_default and backend != "windows":
+                    log(
+                        (
+                            "mic_opt_log",
+                            "Nota: el volumen del sistema se aplica al dispositivo por defecto; "
+                            "el microfono elegido se usa para medir la senal.\n",
+                        )
+                    )
                 sname = target if not use_default else "Predeterminado del sistema"
                 try:
                     if sd:
@@ -438,7 +461,8 @@ class MicTestMixin:
 
                 st = mt.get_mic_state(target if not use_default else None)
                 log(("mic_opt_log", f"  Nivel: {st.volume}%  |  Mute: {'SÍ [!]' if st.is_muted else 'No'}\n"))
-                log(("mic_opt_log", "Permiso de micrófono: Allow\n"))
+                _permiso = "Allow" if backend == "windows" else "gestionado por el sistema"
+                log(("mic_opt_log", f"Permiso de micrófono: {_permiso}\n"))
 
                 log(("mic_opt_log", "Microfonos activos:\n"))
                 try:
@@ -478,8 +502,10 @@ class MicTestMixin:
 
                 log(("mic_opt_log", f"\nAPLICANDO OPTIMIZACIÓN ({backend.upper()})...\n"))
                 fix_res = mt.auto_fix(100, device_name=target if not use_default else None)
-                log(("mic_opt_log", "  [OK] nivel -> 100% + desmute\n"))
-                log(("mic_opt_log", f"  [OK] boost del nodo de volumen ({backend.upper()})\n"))
+                for action in fix_res.get("actions", []):
+                    log(("mic_opt_log", f"  [OK] {action}\n"))
+                if not fix_res.get("success"):
+                    log(("mic_opt_log", "  [AVISO] No se pudo confirmar el cambio de volumen/mute en el sistema.\n"))
                 log(
                     (
                         "mic_opt_log",

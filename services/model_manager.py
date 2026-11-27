@@ -80,7 +80,8 @@ MODEL_REGISTRY: dict[str, ModelSpec] = {
             "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
         ),
         archive_format="tar.bz2",
-        size_mb=640.0,
+        sha256="1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+        size_mb=464.72,
         description="Motor Transducer ultrarrápido para CPU con INT8.",
     ),
 }
@@ -135,8 +136,14 @@ class ModelManager:
         os.makedirs(user_dir, exist_ok=True)
         return user_dir
 
-    def resolve_model_path(self, engine_type: str, model_name: str) -> str | None:
-        """Encuentra la ruta a un modelo según su tipo y nombre."""
+    def resolve_model_path(self, engine_type: str, model_name: str, allow_fallback: bool = True) -> str | None:
+        """Encuentra la ruta a un modelo según su tipo y nombre.
+
+        Con ``allow_fallback=False`` solo se acepta el modelo pedido (util para
+        no presentar ``tiny`` como si fuera ``small``). Con el valor por
+        defecto, CT2 busca primero el nombre exacto en TODAS las raices y
+        solo despues acepta los respaldos ``tiny``/``base``.
+        """
         model_name = model_name.strip().lower()
 
         # 1. Sherpa Parakeet
@@ -166,8 +173,8 @@ class ModelManager:
                 base = getattr(sys, "_MEIPASS", "") or os.path.dirname(os.path.abspath(sys.executable))
                 candidate_roots.insert(0, os.path.join(base, "models_ct2"))
 
-            for root in candidate_roots:
-                for name_variant in (model_name, "tiny", "base"):
+            for name_variant in (model_name,) if not allow_fallback else (model_name, "tiny", "base"):
+                for root in candidate_roots:
                     d = os.path.join(root, name_variant)
                     if os.path.isdir(d) and os.path.isfile(os.path.join(d, "model.bin")):
                         return d
@@ -400,7 +407,7 @@ class ModelManager:
         model_name = model_name.strip().lower()
 
         if backend == "faster":
-            resolved = self.resolve_model_path("ct2", model_name)
+            resolved = self.resolve_model_path("ct2", model_name, allow_fallback=False)
             if resolved:
                 return resolved
 
@@ -484,16 +491,22 @@ class ModelManager:
             + summary["user_cache_mb"],
             2,
         )
+        # Alias historico usado por el panel de almacenamiento de Configuracion.
+        summary["total_size_mb"] = summary["total_mb"]
 
         for key, spec in MODEL_REGISTRY.items():
-            avail = self.is_model_available(spec.engine_type, spec.name.split()[-1].lower())
+            if spec.engine_type == "whisper":
+                probe = spec.name.split()[-1].lower()
+            else:
+                probe = key
+            avail = self.is_model_available(spec.engine_type, probe)
             summary["models"].append(
                 {
                     "key": key,
                     "name": spec.name,
                     "engine_type": spec.engine_type,
                     "available": avail,
-                    "path": self.resolve_model_path(spec.engine_type, spec.name.split()[-1].lower()),
+                    "path": self.resolve_model_path(spec.engine_type, probe),
                 }
             )
 

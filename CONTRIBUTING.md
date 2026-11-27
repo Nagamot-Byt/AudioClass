@@ -242,7 +242,7 @@ pip install -r requirements_v91.txt
 sudo apt-get install xvfb   # Solo Linux (para tests GUI)
 
 # 1. Unit tests (sin GUI, rápidos, ~1s total)
-python3 -m pytest test_core_units.py -v            # 25 tests: core pipeline, theme, audio
+python3 -m pytest test_core_units.py -v            # 24 tests: core pipeline, theme, audio
 python3 -m pytest test_refactored_modules.py -v     # 37 tests: módulos extraídos del monolito
 python3 -m pytest test_config_manager.py -v         # 15 tests: load/save config
 python3 -m pytest test_config_migration.py -v       # 40 tests: migración v1→v5

@@ -80,41 +80,52 @@ def test_transcription_engines():
     print("\n=== transcription_engines ===")
     from transcription_engines import TRANSCRIPTION_ENGINES, get_available_engines, select_engine
 
-    # Registro
-    check("engines >= 5", len(TRANSCRIPTION_ENGINES) >= 5)
+    # Registro: solo local/parakeet/cloud son motores de voz reales.
+    check("engines >= 4", len(TRANSCRIPTION_ENGINES) >= 4)
     check("engines tiene local", "local" in TRANSCRIPTION_ENGINES)
     check("engines tiene parakeet", "parakeet" in TRANSCRIPTION_ENGINES)
-    check("engines tiene gemini", "gemini" in TRANSCRIPTION_ENGINES)
-    check("engines tiene openai", "openai" in TRANSCRIPTION_ENGINES)
+    check("engines tiene colab", "colab" in TRANSCRIPTION_ENGINES)
+    check(
+        "gemini es solo adaptacion",
+        TRANSCRIPTION_ENGINES["gemini"].kind == "adaptation",
+    )
+    check(
+        "openai es solo adaptacion",
+        TRANSCRIPTION_ENGINES["openai"].kind == "adaptation",
+    )
 
     # select_engine local
     cfg = {"mode": "local"}
     key, eng = select_engine(cfg)
     check("select local", key == "local")
+    cfg = {"transcription_mode": "local"}
+    check("select local (clave actual)", select_engine(cfg)[0] == "local")
 
-    # select_engine gemini con key
+    # select_engine NUNCA devuelve proveedores de analisis como motor de voz
     cfg = {"mode": "gemini", "gemini_api_key": "test123"}
     key, eng = select_engine(cfg)
-    check("select gemini", key == "gemini")
-
-    # select_engine gemini sin key -> None
-    cfg = {"mode": "gemini"}
-    key, eng = select_engine(cfg)
-    check("select gemini sin key", key is None)
-
-    # select_engine openai con key
+    check("select gemini rechazado", key is None and eng is None)
     cfg = {"mode": "openai", "openai_api_key": "sk-test"}
     key, eng = select_engine(cfg)
-    check("select openai", key == "openai")
+    check("select openai rechazado", key is None and eng is None)
 
-    # get_available_engines
+    # cloud sin URL no esta disponible; con URL selecciona el motor colab
+    check("cloud sin URL", select_engine({"mode": "cloud"})[0] is None)
+    check(
+        "cloud con URL",
+        select_engine({"mode": "cloud", "colab_url": "http://x"})[0] == "colab",
+    )
+
+    # get_available_engines excluye adaptacion por defecto
     cfg = {"mode": "local", "gemini_api_key": "key"}
     engines = get_available_engines(cfg)
-    check("available >= 5 motores", len(engines) >= 5)
+    check("available >= 4 motores de voz", len(engines) >= 4)
+    check("sin proveedores de analisis", all(e[0] not in ("gemini", "openai") for e in engines))
     local_avail = [e for e in engines if e[0] == "local"][0]
     check("local available", local_avail[2] is True)
-    gemini_avail = [e for e in engines if e[0] == "gemini"][0]
-    check("gemini available", gemini_avail[2] is True)
+    all_engines = get_available_engines(cfg, include_adaptation=True)
+    gemini_avail = [e for e in all_engines if e[0] == "gemini"][0]
+    check("gemini available (adaptacion)", gemini_avail[2] is True)
 
 
 def test_recording_engine():
