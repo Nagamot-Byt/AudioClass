@@ -81,7 +81,9 @@ class TestAnkiFlashcardsExport(unittest.TestCase):
         self.assertIn("#tags column:3", lines[2])
 
         # Buscar tarjeta generada para Profase
-        found_profase = any(ln.startswith("Profase\tCondensación de la cromatina") and "Biologia::Celular" in ln for ln in lines)
+        found_profase = any(
+            ln.startswith("Profase\tCondensación de la cromatina") and "Biologia::Celular" in ln for ln in lines
+        )
         self.assertTrue(found_profase, f"Profase no encontrada en: {lines}")
         # Asegurar que no se generan tarjetas vacias
         self.assertFalse(any(ln.startswith("Conceptos Clave\t\t") for ln in lines))
@@ -177,13 +179,15 @@ class TestI18nCompletenessAndParity(unittest.TestCase):
 
 
 def run_tests():
-    suite = unittest.TestLoader().loadTestsFromNames([
-        "test_academic_exports.TestAcademicMarkdownExport",
-        "test_academic_exports.TestAnkiFlashcardsExport",
-        "test_academic_exports.TestTimestampParsingAndAudioSeek",
-        "test_academic_exports.TestAIProvidersExtension",
-        "test_academic_exports.TestI18nCompletenessAndParity",
-    ])
+    suite = unittest.TestLoader().loadTestsFromNames(
+        [
+            "test_academic_exports.TestAcademicMarkdownExport",
+            "test_academic_exports.TestAnkiFlashcardsExport",
+            "test_academic_exports.TestTimestampParsingAndAudioSeek",
+            "test_academic_exports.TestAIProvidersExtension",
+            "test_academic_exports.TestI18nCompletenessAndParity",
+        ]
+    )
     runner = unittest.TextTestRunner(verbosity=2)
     res = runner.run(suite)
     if res.wasSuccessful():

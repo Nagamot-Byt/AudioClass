@@ -39,8 +39,10 @@ Las siguientes aperturas son más rápidas.
 ───────────────────────────────────────────────────────────────────
   • Grabaciones y transcripciones:
         %USERPROFILE%\AudioClass_Recordings
-  • Nota: la exportación a "Google Docs" no está incluida en esta
-    versión (el botón aparece desactivado). Usa PDF o DOCX.
+  • Nota: la exportación a "Google Docs" está disponible solo si esta
+    instalación incluye las dependencias de OAuth y configuras tus
+    credenciales en Configuración > Google Docs. Si el botón aparece
+    desactivado ("no disponible"), usa PDF o DOCX.
 
 ═══════════════════════════════════════════════════════════════════
   Si algo falla: revisa %USERPROFILE%\AudioClass_Recordings\logs\

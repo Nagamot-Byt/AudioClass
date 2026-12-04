@@ -20,7 +20,8 @@ _DEFAULT_ALLOWED_ORIGINS = [
     "https://colab.research.google.com",
 ]
 
-_DEFAULT_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|.*\.ngrok-free\.app|.*\.ngrok\.io)(:\d+)?$"
+# Solo HTTP en loopback; cualquier origen publico DEBE ser HTTPS.
+_DEFAULT_ORIGIN_REGEX = r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|https://(.*\.ngrok-free\.app|.*\.ngrok\.io)(:\d+)?)$"
 
 
 def create_base_app(
@@ -52,6 +53,11 @@ def create_base_app(
     else:
         origins = _DEFAULT_ALLOWED_ORIGINS
 
+    # Un origen publico configurado a mano tambien debe ser HTTPS (salvo loopback).
+    for origin in origins:
+        if origin != "*" and not origin.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+            raise ValueError(f"Origen CORS no seguro (se requiere HTTPS): {origin}")
+
     # Si se permite wildcard '*', allow_credentials DEBE ser False según la spec W3C
     has_wildcard = "*" in origins
     allow_credentials = not has_wildcard
@@ -62,6 +68,6 @@ def create_base_app(
         allow_origin_regex=_DEFAULT_ORIGIN_REGEX if not has_wildcard else None,
         allow_credentials=allow_credentials,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["X-API-Key", "Content-Type"],
     )
     return app

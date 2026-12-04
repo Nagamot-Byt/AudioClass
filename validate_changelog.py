@@ -11,6 +11,7 @@ Uso:
     python validate_changelog.py                    # valida todo
     python validate_changelog.py --version 9.1.11   # valida una version especifica
     python validate_changelog.py --check-latest     # valida solo la version mas reciente
+    python validate_changelog.py --check-project    # valida version de pyproject y modulo
 """
 
 import re
@@ -18,7 +19,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-CHANGELOG_PATH = Path(__file__).parent / "CHANGELOG.md"
+ROOT = Path(__file__).parent
+CHANGELOG_PATH = ROOT / "CHANGELOG.md"
+PYPROJECT_PATH = ROOT / "pyproject.toml"
+VERSION_PATH = ROOT / "audioclass_version.py"
 
 VALID_CATEGORIES = {
     "Added",
@@ -197,6 +201,24 @@ def validate_version(version: str, filepath: Path = CHANGELOG_PATH) -> list[Chan
     return errors
 
 
+def _read_version(pattern: str, path: Path) -> str:
+    match = re.search(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
+    return match.group(1) if match else ""
+
+
+def validate_project_versions(filepath: Path = CHANGELOG_PATH) -> list[ChangelogError]:
+    errors = []
+    latest = _read_version(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$", filepath)
+    pyproject = _read_version(r'^version = "([^"]+)"$', PYPROJECT_PATH)
+    module = _read_version(r'^VERSION = "([^"]+)"$', VERSION_PATH)
+    if not latest:
+        errors.append(ChangelogError(0, "No se pudo leer la ultima version de CHANGELOG.md"))
+    for label, value in (("pyproject.toml", pyproject), ("audioclass_version.py", module)):
+        if value != latest:
+            errors.append(ChangelogError(0, f"{label}={value!r} != CHANGELOG.md={latest!r}"))
+    return errors
+
+
 def main():
     args = sys.argv[1:]
     filepath = CHANGELOG_PATH
@@ -205,7 +227,9 @@ def main():
         idx = args.index("--file")
         filepath = Path(args[idx + 1])
 
-    if "--version" in args:
+    if "--check-project" in args:
+        errors = validate_changelog(filepath) + validate_project_versions(filepath)
+    elif "--version" in args:
         idx = args.index("--version")
         version = args[idx + 1]
         errors = validate_version(version, filepath)

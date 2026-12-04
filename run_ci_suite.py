@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -86,6 +87,9 @@ SUITE = [
     ("test_transcription_integration", r"TRANSCRIPTION_INTEGRATION_OK"),
     ("test_core_units", r"CORE_UNITS_OK"),
     ("test_config_migration", r"CONFIG_MIGRATION_OK"),
+    ("test_protocolo_anti_fallos", r"PROTOCOLO_ANTI_FALLOS_OK"),
+    ("test_versioning", r"VERSIONING_OK"),
+    ("test_transcription_factory", r"TRANSCRIPTION_FACTORY_OK"),
     # Benchmark lento (opcional con --skip-benchmark)
     ("test_benchmark_models", r"BENCH_MODELS_(OK|SKIP)"),
 ]
@@ -101,6 +105,49 @@ TIMEOUTS = {"test_benchmark_models": 600, "test_stress_transcripcion": 480}
 SKIP_BENCHMARK = "--benchmark" not in sys.argv or "--skip-benchmark" in sys.argv
 
 USE_XVFB = os.name != "nt" and not os.environ.get("DISPLAY") and shutil.which("xvfb-run") is not None
+JUNIT_PATH = os.environ.get(
+    "AUDIOCLASS_JUNIT_XML", os.path.join(tempfile.gettempdir(), "audioclass_ci_suite_junit.xml")
+)
+RESULTS: list[dict[str, object]] = []
+
+
+def _write_junit(results, overwrite):
+    if overwrite or not os.path.exists(JUNIT_PATH):
+        root = ET.Element("testsuites")
+        suite = ET.SubElement(root, "testsuite", name="AudioClass CI")
+    else:
+        try:
+            root = ET.parse(JUNIT_PATH).getroot()
+            suite = root.find("testsuite")
+            if suite is None:
+                raise ValueError("testsuite ausente")
+        except Exception:
+            root = ET.Element("testsuites")
+            suite = ET.SubElement(root, "testsuite", name="AudioClass CI")
+
+    names = {str(item["name"]) for item in results}
+    for case in list(suite.findall("testcase")):
+        if case.get("name") in names:
+            suite.remove(case)
+
+    for item in results:
+        name = str(item["name"])
+        secs = float(item["secs"])
+        rc = int(item["rc"])
+        ok = bool(item["ok"])
+        out = str(item["out"])
+        case = ET.SubElement(suite, "testcase", classname="run_ci_suite", name=name, time=f"{secs:.3f}")
+        if not ok:
+            failure = ET.SubElement(case, "failure", message=f"rc={rc}, sin patrón de éxito")
+            failure.text = "\n".join(out.strip().splitlines()[-20:])
+
+    suite.set("tests", str(len(suite.findall("testcase"))))
+    suite.set("failures", str(sum(case.find("failure") is not None for case in suite.findall("testcase"))))
+    suite.set("errors", "0")
+    suite.set("time", f"{sum(float(item['secs']) for item in results):.3f}")
+    tree = ET.ElementTree(root)
+    ET.indent(tree, space="  ")
+    tree.write(JUNIT_PATH, encoding="utf-8", xml_declaration=True)
 
 
 def run_one(name, pattern):
@@ -141,32 +188,29 @@ def run_one(name, pattern):
 
 
 def run_one_test(name, pattern):
-    """Corre un test e imprime su línea; devuelve (ok, rc, output, segundos)."""
-    ok, rc, out, secs = run_one(name, pattern)
-    if not ok and name in GUI:
-        # Los tests GUI son conocidos por flakiness bajo xvfb/headless (los
-        # mismos tests pasan de forma estable en Windows y en corridas
-        # locales): se reintenta UNA vez antes de declarar el fallo.
-        ok2, rc2, out2, secs2 = run_one(name, pattern)
-        secs += secs2
-        if ok2:
-            ok, rc, out = True, 0, out2
-            print(f"OK   {name} ({secs:.0f}s, pasó al reintento; flaky bajo xvfb)")
-            return ok, rc, out, secs
-        rc, out = rc2, out2
+    attempts = 2 if name in GUI or os.environ.get("AUDIOCLASS_CI_RETRY_ALL") == "1" else 1
+    ok, rc, out, secs = False, 0, "", 0.0
+    used_retries = 0
+    for attempt in range(1, attempts + 1):
+        ok, rc, out, took = run_one(name, pattern)
+        secs += took
+        if ok:
+            break
+        if attempt < attempts:
+            used_retries = attempt
+
     tail = " ".join(out.strip().splitlines()[-2:])[:100]
+    RESULTS.append({"name": name, "ok": ok, "rc": rc, "out": out, "secs": secs, "retries": used_retries})
     if ok:
-        print(f"OK   {name} ({secs:.0f}s)")
+        suffix = f", pasó al reintento {used_retries}" if used_retries else ""
+        print(f"OK   {name} ({secs:.0f}s{suffix})")
     else:
         print(f"FAIL {name} (rc={rc}, {secs:.0f}s, sin patrón {pattern!r}; último: {tail})")
-        # Emitir el fallo como ::error:: para que quede visible en las
-        # annotations del run de GitHub (accesibles sin permisos de descarga
-        # de logs; util en ci.yml y en la fase [1] de desplegar_produccion.sh).
         lines = [ln for ln in out.strip().splitlines() if ln.strip()][-8:]
         print(f"::error::FAIL {name} (rc={rc}, {secs:.0f}s, sin patrón {pattern!r})")
         for ln in lines:
             print(f"::error::  {ln[:200]}")
-    return ok, rc, out, secs
+    return ok, rc, out, secs, used_retries
 
 
 def main():
@@ -185,15 +229,17 @@ def main():
         if pattern is None:
             print(f"run_ci_suite.py: test desconocido '{name}' (usa --list)")
             return 2
-        ok, _, _, _ = run_one_test(name, pattern)
+        ok, _, _, _, _ = run_one_test(name, pattern)
+        _write_junit(RESULTS, overwrite=False)
         print("CI_SUITE_OK (1/1)" if ok else "CI_SUITE_FAIL (0/1)")
         return 0 if ok else 1
     # Suite completa (la usa desplegar_produccion.sh fase [1]).
     suite = [e for e in SUITE if e[0] != "test_benchmark_models"] if SKIP_BENCHMARK else list(SUITE)
     passed = 0
     for name, pattern in suite:
-        ok, _, _, _ = run_one_test(name, pattern)
+        ok, _, _, _, _ = run_one_test(name, pattern)
         passed += int(ok)
+    _write_junit(RESULTS, overwrite=True)
     summary = (
         f"CI_SUITE_OK ({passed}/{len(suite)})" if passed == len(suite) else f"CI_SUITE_FAIL ({passed}/{len(suite)})"
     )

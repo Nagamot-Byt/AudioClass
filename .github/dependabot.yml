@@ -21,3 +21,14 @@ updates:
       - "ci"
     commit-message:
       prefix: "ci"
+
+  - package-ecosystem: "npm"
+    directory: "/mobile"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps(mobile)"

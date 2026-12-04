@@ -26,8 +26,8 @@ _METRICS_FILE = os.path.join(_METRICS_DIR, "metrics.json")
 
 # Cache en memoria
 _lock = threading.Lock()
-_counters = defaultdict(int)
-_timers = defaultdict(list)
+_counters: defaultdict[str, int] = defaultdict(int)
+_timers: defaultdict[str, list[float]] = defaultdict(list)
 _start_time = time.time()
 
 

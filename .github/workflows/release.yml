@@ -36,6 +36,12 @@ jobs:
         run: bash desplegar_produccion.sh --with-onedir --skip-benchmark
         env:
           PYTHONUTF8: "1"
+      - name: Instalar Inno Setup
+        shell: powershell
+        run: choco install inno-setup -y --no-progress
+      - name: Generar instalador Windows
+        shell: bash
+        run: python installer/build_windows_installer.py --compile
       - name: Self-signing (certificado temporal para integridad)
         shell: powershell
         run: |
@@ -56,6 +62,16 @@ jobs:
           } else {
             Write-Warning "EXE not found for signing"
           }
+          $version = python -c "from audioclass_version import VERSION; print(VERSION)"
+          $installer = "installer\output\AudioClass_$($version)_Setup.exe"
+          if (Test-Path $installer) {
+            Write-Host "Signing installer: $installer"
+            Set-AuthenticodeSignature -FilePath $installer -Certificate $cert -TimestampServer "http://timestamp.digicert.com" -HashAlgorithm SHA256
+            $sig = Get-AuthenticodeSignature -FilePath $installer
+            Write-Host "Installer signature status: $($sig.Status)"
+          } else {
+            Write-Warning "Installer not found for signing"
+          }
           # Limpiar certificado del store
           Remove-Item -Path "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue
           Remove-Item -Path "$env:TEMP\audioclass_sign.pfx" -Force -ErrorAction SilentlyContinue
@@ -63,7 +79,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: audioclass-windows
-          path: AudioClass_v9.1_COMPLETA.zip
+          path: |
+            AudioClass_v9.1_COMPLETA.zip
+            installer/output/AudioClass_*_Setup.exe
           if-no-files-found: error
 
   # -- LINUX (onedir, split into <1GB parts) --
@@ -81,9 +99,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libportaudio2 libsndfile1 libglib2.0-0 bc
           sudo apt-get install -y -qq libgl1 2>/dev/null || sudo apt-get install -y -qq libgl1-mesa-glx 2>/dev/null || true
-          sudo apt-get install -y -qq libegl1-mesa 2>/dev/null || sudo apt-get install -y -qq libegl1 2>/dev/null || true
+                    sudo apt-get install -y -qq libegl1-mesa 2>/dev/null || sudo apt-get install -y -qq libegl1 2>/dev/null || true
       - name: Dependencias Python
         run: |
+          pip install --quiet pillow
           pip install --quiet numpy scipy sounddevice matplotlib fpdf2 pypdf \
             requests customtkinter openai-whisper huggingface_hub \
             noisereduce python-docx darkdetect
@@ -102,8 +121,11 @@ jobs:
         run: |
           chmod +x dist/AudioClass/AudioClass
           timeout 180 xvfb-run -a dist/AudioClass/AudioClass \
-            --selftest-transcribe tts_clase.wav /tmp/selftest_out.txt /tmp/selftest_progress.txt || true
-          cat /tmp/selftest_out.txt 2>/dev/null | head -5
+            --selftest-transcribe tts_clase.wav /tmp/selftest_out.txt /tmp/selftest_progress.txt
+          test -s /tmp/selftest_out.txt
+          test -s /tmp/selftest_progress.txt
+          grep -qv '^ERROR:' /tmp/selftest_out.txt
+          head -5 /tmp/selftest_out.txt
       - name: Empaquetar tar.xz Linux (split <1GB parts)
         run: |
           tar -cJf AudioClass_v9.1_LINUX.tar.xz \
@@ -142,6 +164,8 @@ jobs:
           chmod +x /tmp/appimagetool
           ARCH=x86_64 /tmp/appimagetool AppDir AudioClass_v9.1_LINUX.AppImage || echo 'AppImage build skipped'
           ls -lh AudioClass_v9.1_LINUX.AppImage 2>/dev/null || echo 'No AppImage produced'
+      - name: Construir paquete .deb
+        run: bash packaging/deb/build_deb.sh --onedir
       - name: Subir artifacts Linux
         uses: actions/upload-artifact@v4
         with:
@@ -150,6 +174,7 @@ jobs:
             AudioClass_v9.1_LINUX.tar.xz
             AudioClass_v9.1_LINUX_part_*
             AudioClass_v9.1_LINUX.AppImage
+            releases/AudioClass_*.deb
           if-no-files-found: error
 
   # -- macOS --
@@ -312,11 +337,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Validar CHANGELOG.md antes de publicar
+      - name: Validar version y CHANGELOG.md antes de publicar
         run: |
           TAG="${{ github.ref_name }}"
-          TAG="${TAG#v}"
-          python3 validate_changelog.py --version "$TAG"
+          EXPECTED=$(python3 -c "from audioclass_version import release_tag; print(release_tag())")
+          if [ "$TAG" != "$EXPECTED" ]; then
+            echo "Tag $TAG no coincide con la version canonica $EXPECTED"
+            exit 1
+          fi
+          python3 validate_changelog.py --check-project
+          python3 validate_changelog.py --version "${TAG#v}"
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -353,6 +383,13 @@ jobs:
           with open("RELEASE_NOTES.md", "w", encoding="utf-8") as f:
               f.write(notes)
           print(f"Release notes for {tag}: {len(notes)} chars")
+      - name: Generar SHA256SUMS
+        run: |
+          find artifacts/ -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          for doc in EULA.txt AVISO_DE_PRIVACIDAD.md TERCEROS_Y_LICENCIAS.md RELEASE_NOTES.md PRIVACY.md NOTICE; do
+            if [ -f "$doc" ]; then sha256sum "$doc" >> SHA256SUMS; fi
+          done
+          cat SHA256SUMS
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -366,7 +403,7 @@ jobs:
         run: |
           gh release upload "${{ github.ref_name }}" \
             --clobber \
-            EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md RELEASE_NOTES.md PRIVACY.md NOTICE
+            EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md RELEASE_NOTES.md PRIVACY.md NOTICE SHA256SUMS
       - name: Upload Windows ZIP
         env:
           GH_TOKEN: ${{ github.token }}
@@ -374,6 +411,18 @@ jobs:
           ZIP=$(find artifacts/ -name 'AudioClass_v9.1_COMPLETA.zip' | head -1)
           echo "Uploading $ZIP ($(du -h "$ZIP" | cut -f1))"
           gh release upload "${{ github.ref_name }}" "$ZIP" --clobber
+      - name: Upload Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          INSTALLER=$(find artifacts/ -name 'AudioClass_*_Setup.exe' | head -1)
+          if [ -n "$INSTALLER" ]; then
+            echo "Uploading $INSTALLER ($(du -h "$INSTALLER" | cut -f1))"
+            gh release upload "${{ github.ref_name }}" "$INSTALLER" --clobber
+          else
+            echo "No Windows installer found"
+            exit 1
+          fi
       - name: Upload Linux (tar.xz or split parts)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -411,6 +460,18 @@ jobs:
               exit 1
             fi
           fi
+      - name: Upload Debian package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DEB=$(find artifacts/ -name 'AudioClass_*.deb' | head -1)
+          if [ -n "$DEB" ]; then
+            echo "Uploading $DEB ($(du -h "$DEB" | cut -f1))"
+            gh release upload "${{ github.ref_name }}" "$DEB" --clobber
+          else
+            echo "No .deb package found"
+            exit 1
+          fi
       - name: Upload macOS ZIP + .app + .dmg
         env:
           GH_TOKEN: ${{ github.token }}
@@ -420,19 +481,19 @@ jobs:
           ZIP=$(find artifacts/ -name 'AudioClass_v9.1_MACOS.zip' | head -1)
           if [ -n "$ZIP" ]; then
             echo "Uploading $ZIP ($(du -h "$ZIP" | cut -f1))"
-            gh release upload "${{ github.ref_name }}" "$ZIP" --clobber || true
+            gh release upload "${{ github.ref_name }}" "$ZIP" --clobber
           fi
           # .app bundle zip
           APPZIP=$(find artifacts/ -name 'AudioClass_v9.1_MACOS_APP.zip' | head -1)
           if [ -n "$APPZIP" ]; then
             echo "Uploading $APPZIP ($(du -h "$APPZIP" | cut -f1))"
-            gh release upload "${{ github.ref_name }}" "$APPZIP" --clobber || true
+            gh release upload "${{ github.ref_name }}" "$APPZIP" --clobber
           fi
           # .dmg
           DMG=$(find artifacts/ -name 'AudioClass_v9.1_MACOS.dmg' | head -1)
           if [ -n "$DMG" ]; then
             echo "Uploading $DMG ($(du -h "$DMG" | cut -f1))"
-            gh release upload "${{ github.ref_name }}" "$DMG" --clobber || true
+            gh release upload "${{ github.ref_name }}" "$DMG" --clobber
           fi
       - name: Upload AppImage + zsync (if exists)
         env:

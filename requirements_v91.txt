@@ -25,6 +25,7 @@ pypdf>=5.0.0
 matplotlib==3.11.1
 
 # API / Red
+cryptography==50.0.2
 requests==2.34.2
 google-auth>=2.20.0
 google-auth-oauthlib>=1.2.0

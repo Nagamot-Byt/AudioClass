@@ -91,6 +91,9 @@ a = Analysis(
         'PIL.Image',
         'PIL.ImageTk',
         'darkdetect',
+        'cryptography',
+        'cryptography.hazmat.primitives.ciphers.aead',
+        'cryptography.hazmat.primitives.kdf.hkdf',
         # Motor local Whisper + torch (transcripcion sin internet)
         'faster_whisper',
         'faster_whisper.transcribe',

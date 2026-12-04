@@ -3,12 +3,15 @@
 config_manager.py — Gestion de configuracion persistente de AudioClass
 ======================================================================
 Extraido de audioclass_v91.py para mejorar la mantenibilidad.
-Maneja carga/guardado de config, cifrado de secretos (DPAPI/b64) y defaults.
+Maneja carga/guardado de config, cifrado de secretos (DPAPI/AES-GCM) y defaults.
+No existe fallback reversible: si no hay backend seguro, guardar falla en vez de
+dejar credenciales en texto plano o base64.
 """
 
 import base64
 import json
 import os
+import tempfile
 
 from audioclass_core import get_output_dir
 
@@ -243,7 +246,11 @@ def _get_crypto_key() -> bytes | None:
 
 
 def _encrypt_secret(secret: str) -> str:
-    """Cifra un secreto. Devuelve string con prefijo 'dpapi:', 'enc:' o 'b64:'."""
+    """Cifra un secreto con DPAPI (Windows) o AES-GCM (multiplataforma).
+
+    Si ningun backend seguro esta disponible, lanza RuntimeError: guardar una
+    credencial sin cifrar no es acceptable, ni siquiera como fallback legado.
+    """
     if not secret:
         return ""
     s = str(secret)
@@ -300,8 +307,10 @@ def _encrypt_secret(secret: str) -> str:
         except Exception:
             pass
 
-    # Fallback legado
-    return "b64:" + base64.b64encode(s.encode("utf-8")).decode("ascii")
+    raise RuntimeError(
+        "No se puede cifrar la credencial: instala 'cryptography' o ejecuta en Windows con DPAPI. "
+        "La configuracion NO se guardara en texto plano."
+    )
 
 
 def _decrypt_secret(value: str) -> str:
@@ -395,14 +404,31 @@ def load_config(path: str | None = None) -> dict:
 
 
 def save_config(cfg: dict, path: str | None = None) -> None:
-    """Guarda la configuracion a JSON, cifrando los campos secretos."""
+    """Guarda la configuracion a JSON, cifrando los secretos y con permisos 0600.
+
+    La escritura es atomica (temporal + os.replace) para no dejar una config
+    half-escrita si el cifrado o el disco fallan a mitad del guardado.
+    """
     cfg_path = path or CONFIG_PATH
     to_save = dict(cfg)
     for k in _SECRET_FIELDS:
         if to_save.get(k):
             to_save[k] = _encrypt_secret(to_save[k])
-    with open(cfg_path, "w", encoding="utf-8") as f:
-        json.dump(to_save, f, indent=2, ensure_ascii=False)
+
+    directory = os.path.dirname(os.path.abspath(cfg_path)) or "."
+    fd, tmp_path = tempfile.mkstemp(prefix=".audioclass-", suffix=".json", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(to_save, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        if os.name != "nt":
+            os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, cfg_path)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
 
 
 def get_colab_model(cfg: dict, default: str = "large-v3") -> str:

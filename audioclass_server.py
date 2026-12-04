@@ -32,6 +32,7 @@ import tempfile
 import time
 import traceback
 from pathlib import Path
+from typing import Any
 
 # ── Verificar dependencias mínimas ───────────────────────────────────────────
 try:
@@ -86,7 +87,7 @@ _adapt_engine_gemini = None
 _adapt_engine_openai = None
 _start_time = None
 _request_count = 0
-_rate_limits = {}  # ip -> [timestamps]
+_rate_limits: dict[str, list[float]] = {}  # ip -> [timestamps]
 
 
 def _init_engines():
@@ -452,8 +453,8 @@ async def transcribe_advanced(
 # ═══════════════════════════════════════════════════════════════════════════
 
 # Buffer por conexión WebSocket
-_ws_buffers = {}  # connection_id -> audio_buffer
-_ws_connections = {}  # connection_id -> websocket
+_ws_buffers: dict[str, list[float]] = {}  # connection_id -> audio_buffer
+_ws_connections: dict[str, Any] = {}  # connection_id -> websocket
 
 
 @app.websocket("/ws/transcribe")

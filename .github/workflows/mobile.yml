@@ -1,0 +1,37 @@
+name: Mobile (Expo Go / Apple)
+
+on:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+
+jobs:
+  expo:
+    name: Validar app Expo Go
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Validar configuración Expo
+        run: npx expo config --type public --json > /tmp/expo-config.json
+      - name: Bundle iOS
+        run: npx expo export --platform ios --output-dir /tmp/expo-export
+        env:
+          CI: "1"

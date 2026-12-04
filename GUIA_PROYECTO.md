@@ -84,19 +84,37 @@ CODE_SIGNING_POLICY.md         # Politica de firma (req. SignPath)
 # Build completo (tests + exe + zip)
 bash desplegar_produccion.sh --with-onedir
 
-# Solo exe (sin tests)
-bash desplegar_produccion.sh --skip-tests
+# Sin benchmark (recomendado en equipos lentos)
+bash desplegar_produccion.sh --with-onedir --skip-benchmark
+
+# Instalador Inno Setup (requiere Inno Setup 6)
+python installer/build_windows_installer.py --compile
+# Salida: installer/output/AudioClass_9.2.1_Setup.exe
 ```
 
 ### Linux
 ```bash
 bash build_linux.sh --onefile   # exe unico (~3GB, split para GitHub)
 bash build_linux.sh --onedir    # carpeta (~2.4GB, recomendado)
+
+# Paquete .deb desde el binario onefile ya compilado
+bash packaging/deb/build_deb.sh --onefile
+# Desde la carpeta onedir: bash packaging/deb/build_deb.sh --onedir
+# Salida: releases/AudioClass_9.2.1_amd64.deb
 ```
 
 ### macOS
 ```bash
 bash build_mac.sh --onefile
+```
+
+### Expo Go / Apple (iPhone)
+```bash
+cd mobile
+npm ci
+npm run start
+# Escannea el QR con Expo Go (el SDK debe ser 58)
+# Para TestFlight/App Store: eas init y eas build -p ios --profile preview
 ```
 
 ### Reinstalar dependencias

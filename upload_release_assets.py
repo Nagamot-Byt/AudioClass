@@ -84,8 +84,8 @@ for filepath in files_to_upload:
             parsed = urlparse(url)
 
             # Create a streaming upload
-            with open(filepath, "rb") as f:
-                data = f.read()
+            with open(filepath, "rb") as fh:
+                data = fh.read()
 
             req = urllib.request.Request(
                 url,

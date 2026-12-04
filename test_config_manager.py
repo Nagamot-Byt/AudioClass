@@ -8,6 +8,7 @@ Valida: defaults, carga/guardado, cifrado/descifrado de secretos,
 
 import json
 import os
+import stat
 import sys
 
 import pytest
@@ -71,7 +72,7 @@ class TestDefaults:
 class TestEncryptDecrypt:
     """Verifica el ciclo de cifrado/descifrado de secretos."""
 
-    def test_roundtrip_base64(self):
+    def test_roundtrip_secure(self):
         """Un valor cifrado debe descifrarse al original."""
         original = "my_secret_api_key_12345"
         encrypted = _encrypt_secret(original)
@@ -90,9 +91,19 @@ class TestEncryptDecrypt:
         assert _decrypt_secret(None) == ""
 
     def test_prefix(self):
-        """El cifrado debe usar prefijo 'enc:', 'dpapi:' o 'b64:'."""
+        """El cifrado debe usar unicamente un backend seguro."""
         encrypted = _encrypt_secret("test_value")
-        assert encrypted.startswith(("enc:", "dpapi:", "b64:"))
+        assert encrypted.startswith(("enc:", "dpapi:"))
+        assert not encrypted.startswith("b64:")
+
+    def test_no_reversible_fallback(self, monkeypatch):
+        """Sin DPAPI ni cryptography, guardar un secreto falla en vez de usar b64."""
+        import config_manager as cm
+
+        monkeypatch.setattr(cm.os, "name", "posix")
+        monkeypatch.setattr(cm, "_get_crypto_key", lambda: None)
+        with pytest.raises(RuntimeError, match="No se puede cifrar"):
+            cm._encrypt_secret("super_secret")
 
     def test_legacy_b64_decrypt(self):
         """Valores legados con prefijo b64: se descifran correctamente."""
@@ -171,9 +182,17 @@ class TestLoadSaveConfig:
         with open(cfg_path) as f:
             raw = json.load(f)
 
-        # En disco debe estar cifrado, no en texto plano
+        # En disco debe estar cifrado con un backend seguro, nunca en b64
         assert raw["gemini_api_key"] != "super_secret"
-        assert raw["gemini_api_key"].startswith(("enc:", "dpapi:", "b64:"))
+        assert raw["gemini_api_key"].startswith(("enc:", "dpapi:"))
+
+    @pytest.mark.skipif(os.name == "nt", reason="permisos POSIX")
+    def test_config_file_is_private(self, tmp_path):
+        """La config con secretos se guarda con permisos 0600."""
+        cfg_path = str(tmp_path / "private.json")
+        cfg = dict(DEFAULT_CONFIG, gemini_api_key="super_secret")
+        save_config(cfg, path=cfg_path)
+        assert stat.S_IMODE(os.stat(cfg_path).st_mode) == 0o600
 
     def test_backward_compat_with_legacy_config(self, tmp_path):
         """Configurations antiguas sin campos nuevos se actualizan con defaults."""

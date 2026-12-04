@@ -5,6 +5,7 @@
 *.tar.xz
 *.AppImage
 *.dmg
+*.deb
 *.pt
 dist/
 build/
@@ -75,6 +76,11 @@ _capturas_*
 .pytest_cache/
 .coverage
 htmlcov/
+
+# ── Mobile (Expo) ──
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
 
 # ── Python cache ──
 __pycache__/

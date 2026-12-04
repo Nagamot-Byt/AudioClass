@@ -181,4 +181,48 @@ Después puedes cambiarlo cuando quieras:
 - **¿Funciona en español?** Sí, automáticamente.
 - **¿Dónde están mis archivos?** En `~/AudioClass_Recordings`.
 - **¿Es seguro?** Tu audio y tus textos se quedan en tu computadora (solo la IA de Gemini
-  recibe el texto cuando analizas, y Google Docs cuando exportas).
+  recibe el texto cuando analizas, y Google Docs cuando exportas). Si usas el servidor
+  Colab, la clave viaja en la cabecera `X-API-Key`, nunca en la URL ni en el formulario.
+
+---
+
+## Servidor Colab seguro (opcional)
+
+Si conectas AudioClass con un servidor Colab propio:
+
+- Configura la URL HTTPS y la clave en **Configuración -> Motor Cloud**.
+- En el cliente, la clave se envía únicamente en la cabecera `X-API-Key`.
+- En el servidor, la clave se acepta solo por cabecera: se ignoran `?key=` y los
+  campos del formulario. Cada clave tiene su propio historial y sus archivos.
+- El servidor escucha por defecto solo en `127.0.0.1`. Si lo expones con túnel
+  (por ejemplo ngrok), usa siempre HTTPS y comparte la clave solo con quien deba
+  usarla. Puedes definir `AUDIOCLASS_SSL_CERT` y `AUDIOCLASS_SSL_KEY` para TLS.
+
+---
+
+## Privacidad y claves
+
+- Las claves de IA se guardan cifradas en tu equipo; nunca se imprimen en los logs.
+- El archivo local de clave del servidor Colab se crea con permisos restringidos (`0600`).
+- Para borrar el historial de una sesión en el servidor, usa el endpoint autenticado
+  `/clear`; `/download` solo permite descargar archivos creados por tu propia clave.
+
+---
+
+## Accesibilidad
+
+- Recorre los controles con **Tab** y actívalos con **Enter** o **Espacio**.
+- Las etiquetas e iconos de la interfaz usan texto claro y no dependen de emojis
+  para transmitir la acción.
+- Puedes cambiar el tema desde **Tema** para ajustar contraste.
+
+---
+
+## Versión y verificación de descargas
+
+Esta guía corresponde a **AudioClass v9.2.1**. Los paquetes de publicación incluyen
+`SHA256SUMS`. Para comprobar una descarga desde la carpeta de artefactos:
+
+```bash
+sha256sum -c SHA256SUMS
+```

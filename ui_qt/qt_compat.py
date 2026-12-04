@@ -74,8 +74,7 @@ except ImportError:
         QT_BINDING = "PyQt6"
     except ImportError as exc:
         raise ImportError(
-            "AudioClass Qt requiere PySide6 o PyQt6 instalado.\n"
-            "Instala con: pip install PyQt6 o pip install PySide6"
+            "AudioClass Qt requiere PySide6 o PyQt6 instalado.\nInstala con: pip install PyQt6 o pip install PySide6"
         ) from exc
 
 __all__ = [

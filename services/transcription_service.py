@@ -14,12 +14,12 @@ from typing import Any
 from audioclass_core import (
     AudioPipeline,
     GeminiAdaptationEngine,
-    LocalWhisperEngine,
     OllamaAdaptationEngine,
     OpenAIAdaptationEngine,
     build_adaptation_engine,
 )
 from services.model_manager import ModelManager, get_default_model_manager
+from transcription_engines import build_local_engine, local_engine_kwargs
 
 
 class TranscriptionService:
@@ -48,28 +48,13 @@ class TranscriptionService:
             fast_mode=cfg.get("fast_mode", False),
             use_vad=cfg.get("use_vad", True),
         )
-        mode = cfg.get("transcription_mode") or cfg.get("mode", "local")
-        kwargs = self._local_engine_kwargs()
-        if mode == "parakeet":
-            from audioclass_core import SherpaParakeetEngine
-
-            self.local_engine = SherpaParakeetEngine(language=kwargs["language"])
-        else:
-            self.local_engine = LocalWhisperEngine(**kwargs)
+        self.local_engine = build_local_engine(cfg)
         self.adapt_engine = self._build_adapt_engine()
         return self
 
     def _local_engine_kwargs(self) -> dict:
         """Parametros del motor local derivados de la configuracion activa."""
-        cfg = self.config
-        backend_cfg = str(cfg.get("whisper_backend", "auto") or "auto").strip().lower()
-        backend = backend_cfg if backend_cfg in ("faster", "openai") else None
-        return {
-            "model_name": cfg.get("local_model", "base"),
-            "language": cfg.get("whisper_language", "es") or "es",
-            "backend": backend,
-            "vad_filter": bool(cfg.get("vad_filter", True)),
-        }
+        return local_engine_kwargs(self.config)
 
     def set_language(self, language: str) -> None:
         """Aplica un cambio de idioma al motor local activo sin recargar modelos."""
@@ -106,13 +91,25 @@ class TranscriptionService:
         self.unload_engines()
         if language is not None:
             self.config["whisper_language"] = language
-        kwargs = self._local_engine_kwargs()
-        kwargs["model_name"] = model_size
         self.config["local_model"] = model_size
-        self.local_engine = LocalWhisperEngine(**kwargs)
+        self.local_engine = build_local_engine(self.config, model_name=model_size)
         if self.on_model_loaded:
             self.local_engine.load(callback=self.on_model_loaded)
         self.last_activity = time.time()
+        return self.local_engine
+
+    def rebuild_local_engine(self, callback=None, model_name=None, language=None):
+        """Reconstruye el motor activo desde la factoria comun."""
+        self.unload_engines()
+        if model_name:
+            self.config["local_model"] = model_name
+        if language:
+            self.config["whisper_language"] = language
+        self.local_engine = build_local_engine(self.config, model_name=model_name, language=language)
+        if callback:
+            self.local_engine.load(callback=callback)
+        self.last_activity = time.time()
+        return self.local_engine
 
     # ── Gestión de Ciclo de Vida y Memoria (VRAM/RAM) ─────────────────────
     def unload_engines(self, force: bool = False) -> bool:

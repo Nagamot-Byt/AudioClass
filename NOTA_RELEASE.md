@@ -1,4 +1,16 @@
-# AudioClass v9.1-final
+# AudioClass v9.2.1
+
+**Fecha:** 26 de noviembre de 2026 · **Rama:** `main` · **Versión canónica:** `audioclass_version.py`
+
+## Cambios de esta versión
+
+- Credenciales cifradas sin fallback reversible, archivo de configuración con permisos `0600` y dependencia `cryptography` fijada.
+- Servidor Colab con clave exclusivamente por cabecera `X-API-Key`, historial aislado por clave, bind local y TLS.
+- CI con gates reales de lint, formato, tipos y análisis de seguridad, reporte JUnit y reintentos controlados.
+- Protocolo anti-fallos con rechazo explícito de sustituciones silenciosas de modelos.
+- Versionado único validado entre `pyproject.toml`, `audioclass_version.py` y `CHANGELOG.md`, con `SHA256SUMS` en cada release.
+
+## AudioClass v9.1-final
 
 **Fecha:** 17 de agosto de 2026 · **Rama:** `main` · **Commit:** `304a36e`
 

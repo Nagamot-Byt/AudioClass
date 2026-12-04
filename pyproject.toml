@@ -4,7 +4,7 @@ build-backend = "setuptools.backends._legacy:_Backend"
 
 [project]
 name = "audioclass"
-version = "9.1.0"
+version = "9.2.1"
 description = "Aplicacion de escritorio para grabar, transcribir y exportar clases universitarias"
 readme = "README.md"
 license = {text = "MIT"}

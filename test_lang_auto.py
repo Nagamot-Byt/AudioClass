@@ -10,7 +10,8 @@ torch/whisper reales que:
   R3. language="auto" -> deteccion que devuelve "es" -> language="es", prompt ES.
   R4. Camino PARALELO con auto (2+ chunks): todos los workers usan el mismo
       idioma detectado.
-  R5. CloudColabEngine envia "language" en el form data.
+   R5. CloudColabEngine envia "language" en el form y la key solo por header.
+
   R6. El resultado de transcribe incluye "language".
 """
 
@@ -26,6 +27,7 @@ from scipy.io import wavfile
 CALLS = []  # kwargs de cada llamada a transcribe (camino local)
 DETECT_RESULT = {}  # lo que devuelve detect_language (se ajusta por test)
 COLUB_FORM = {}  # form data capturado del CloudColabEngine
+COLUB_HEADERS = {}  # cabeceras capturadas del CloudColabEngine
 
 
 class FakeModel:
@@ -193,8 +195,9 @@ def test_cloud_envia_language():
         def json(self):
             return {"text": "ok", "model": "large-v3", "device": "gpu"}
 
-    def _fake_post(url, files=None, data=None, timeout=None):
+    def _fake_post(url, files=None, data=None, headers=None, timeout=None):
         COLUB_FORM.update(data or {})
+        COLUB_HEADERS.update(headers or {})
         return _Resp()
 
     orig_post = _req.post
@@ -209,7 +212,9 @@ def test_cloud_envia_language():
     finally:
         _req.post = orig_post
     assert COLUB_FORM.get("language") == "auto", COLUB_FORM
-    print("  R5 OK: CloudColabEngine envia language='auto' en el form")
+    assert COLUB_HEADERS.get("X-API-Key") == "k", COLUB_HEADERS
+    assert "key" not in COLUB_FORM, COLUB_FORM
+    print("  R5 OK: CloudColabEngine envia language='auto' y la key solo por header")
 
 
 def main():

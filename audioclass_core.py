@@ -1999,7 +1999,7 @@ class CloudColabEngine(TranscriptionBackend):
         try:
             import requests
 
-            r = requests.get(f"{self.url}/status", timeout=10)
+            r = requests.get(f"{self.url}/status", headers={"X-API-Key": self.api_key}, timeout=10)
             if r.status_code == 200:
                 data = r.json()
                 return True, f"Conectado: {data.get('model', '?')} en {data.get('device', '?')}"
@@ -2030,12 +2030,14 @@ class CloudColabEngine(TranscriptionBackend):
 
         with open(audio_path, "rb") as f:
             files = {"file": (os.path.basename(audio_path), f, "audio/wav")}
-            data = {"key": self.api_key, "language": self.language}
+            # La clave viaja SOLO en la cabecera: query/form se filtran a logs.
+            data = {"language": self.language}
+            headers = {"X-API-Key": self.api_key}
 
             if progress_callback:
                 progress_callback(2, 3, "Transcribiendo en GPU...")
 
-            r = requests.post(endpoint, files=files, data=data, timeout=300)
+            r = requests.post(endpoint, files=files, data=data, headers=headers, timeout=300)
 
         if cancel_event and cancel_event.is_set():
             return {"cancelled": True}

@@ -12,6 +12,7 @@ import json
 import marshal
 import os
 import sys
+from typing import Any
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -26,7 +27,7 @@ code = marshal.loads(c.extract("audioclass_v91"))
 # ── 1) Marcas de los fixes de contraste en el bytecode ────────────────────
 import types
 
-strings = set()
+strings: set[str] = set()
 
 
 def walk(cd):
@@ -71,7 +72,7 @@ mod = sys.modules["audioclass_v91"]
 mod.__file__ = os.path.join(ROOT, "audioclass_v91.py")
 mod.__package__ = ""
 exec(code, mod.__dict__)
-ac = mod
+ac: Any = mod
 
 CFG = os.path.join(ROOT, "_wcag_exe_config.json")
 ac.CONFIG_PATH = CFG

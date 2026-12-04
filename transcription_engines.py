@@ -106,6 +106,37 @@ TRANSCRIPTION_ENGINES = {
 }
 
 
+def local_engine_kwargs(config):
+    """Parametros del motor local derivados de una configuracion."""
+    cfg = config or {}
+    backend_cfg = str(cfg.get("whisper_backend", "auto") or "auto").strip().lower()
+    backend = backend_cfg if backend_cfg in ("faster", "openai") else None
+    return {
+        "model_name": cfg.get("local_model", "base"),
+        "language": cfg.get("whisper_language", "es") or "es",
+        "backend": backend,
+        "vad_filter": bool(cfg.get("vad_filter", True)),
+    }
+
+
+def build_local_engine(config, model_name=None, language=None):
+    """Construye el motor local activo desde una unica factoria."""
+    cfg = config or {}
+    kwargs = local_engine_kwargs(cfg)
+    if model_name:
+        kwargs["model_name"] = model_name
+    if language:
+        kwargs["language"] = language
+    mode = cfg.get("transcription_mode") or cfg.get("mode", "local")
+    if mode == "parakeet":
+        from audioclass_core import SherpaParakeetEngine
+
+        return SherpaParakeetEngine(language=kwargs["language"])
+    from audioclass_core import LocalWhisperEngine
+
+    return LocalWhisperEngine(**kwargs)
+
+
 def select_engine(config):
     """Selecciona el motor de transcripcion basado en la configuracion.
 

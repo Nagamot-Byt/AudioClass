@@ -265,6 +265,7 @@ from audioclass_core import (
     SherpaParakeetEngine,
 )
 from services.transcription_service import TranscriptionService
+from transcription_engines import build_local_engine
 
 # Plugin system for custom templates
 try:
@@ -1240,7 +1241,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         materia = self.config.get("last_subject", "General")
         perfil = self.config.get("audio_profile", "Clase Universitaria")
         modo = self.config.get("transcription_mode", "local")
-        bat = " · 🔋 Batería" if self.config.get("battery_saver", False) else ""
+        bat = " · Batería" if self.config.get("battery_saver", False) else ""
         if modo == "cloud":
             modelo = _get_colab_model(self.config)
         elif modo == "parakeet":
@@ -1343,11 +1344,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             if isinstance(local_engine, LocalWhisperEngine) and getattr(local_engine, "model_name", None) != local_mod:
                 self.transcription_service.set_local_model(local_mod, self.config.get("whisper_language", "es"))
             elif not isinstance(local_engine, LocalWhisperEngine):
-                self.transcription_service.unload_engines()
-                kwargs = self.transcription_service._local_engine_kwargs()
-                kwargs["model_name"] = local_mod
-                self.transcription_service.local_engine = LocalWhisperEngine(**kwargs)
-                self.transcription_service.local_engine.load(callback=self._on_model_loaded)
+                self.transcription_service.rebuild_local_engine(callback=self._on_model_loaded, model_name=local_mod)
             self._cfg_lbl(self.lmodel, f"Local: {self.model_var.get()}", C["muted"])
             if hasattr(self, "lconn"):
                 self._cfg_lbl(self.lconn, f"Motor local · {self.model_var.get()}", C["head_text"])
@@ -1359,11 +1356,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
                 except Exception:
                     pass
             if not isinstance(self.transcription_service.local_engine, SherpaParakeetEngine):
-                self.transcription_service.unload_engines()
-                self.transcription_service.local_engine = SherpaParakeetEngine(
-                    language=self.config.get("whisper_language", "es")
-                )
-                self.transcription_service.local_engine.load(callback=self._on_model_loaded)
+                self.transcription_service.rebuild_local_engine(callback=self._on_model_loaded)
             ready = getattr(self.transcription_service.local_engine, "ready", False)
             self._cfg_lbl(
                 self.lmodel,
@@ -1410,12 +1403,8 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             return
         self.config["local_model"] = name
         save_config(self.config)
-        self.transcription_service.unload_engines()
-        kwargs = self.transcription_service._local_engine_kwargs()
-        kwargs["model_name"] = name
-        self.transcription_service.local_engine = LocalWhisperEngine(**kwargs)
+        self.transcription_service.set_local_model(name)
         self._update_cfg_summary()
-        self.transcription_service.local_engine.load(callback=self._on_model_loaded)
         self._cfg_lbl(self.lmodel, f"Cargando {name}...", C["warn"])
 
     def _chlang(self, name):
@@ -2237,7 +2226,7 @@ CONSEJOS:
 
         ef = self._frame(self.hist_frame, fg_color="transparent")
         ef.pack(fill="both", expand=True, padx=8, pady=24)
-        self._lbl(ef, "📚", font=(self.FH, 24), text_color=C["accent"]).pack(pady=(6, 4))
+        self._lbl(ef, "", font=(self.FH, 24), text_color=C["accent"]).pack(pady=(6, 4))
         self._lbl(ef, "Biblioteca Vacía", font=(self.FH, 11, "bold"), text_color=C["text"]).pack(pady=(0, 2))
         self._lbl(
             ef,
@@ -2391,7 +2380,10 @@ CONSEJOS:
             url = self.config["colab_url"].rstrip("/")
             key = self.config.get("colab_key", "")
             r = requests.post(
-                f"{url}/compile", data={"key": key, "title": "Compilacion AudioClass", "mode": "full"}, timeout=60
+                f"{url}/compile",
+                headers={"X-API-Key": key},
+                data={"title": "Compilacion AudioClass", "mode": "full"},
+                timeout=60,
             )
             if r.status_code == 200:
                 data = r.json()
@@ -3558,7 +3550,7 @@ CONSEJOS:
                 self.q.put(
                     (
                         "log",
-                        "\n🔋 Modo Ahorro de Batería activo: Audio procesado y guardado en grabaciones/.\nLa transcripción ha sido aplazada para ahorrar batería y CPU.\nPulsa '⚡ Transcribir' cuando desees procesarla.\n\n",
+                        "\nModo Ahorro de Batería activo: Audio procesado y guardado en grabaciones/.\nLa transcripción ha sido aplazada para ahorrar batería y CPU.\nPulsa 'Transcribir' cuando desees procesarla.\n\n",
                     )
                 )
                 self.q.put(("status", "Audio guardado (Modo Batería). Listo para transcribir"))
@@ -4155,13 +4147,13 @@ CONSEJOS:
         try:
             t_low = title.lower()
             if "tarjeta" in t_low or "anki" in t_low:
-                self.study_tabs.set("🗂️ Tarjetas")
+                self.study_tabs.set("Tarjetas")
             elif "examen" in t_low or "quiz" in t_low or "pregunta" in t_low:
-                self.study_tabs.set("❓ Quiz")
+                self.study_tabs.set("Quiz")
             elif "glosario" in t_low or "termin" in t_low:
-                self.study_tabs.set("📖 Glosario")
+                self.study_tabs.set("Glosario")
             else:
-                self.study_tabs.set("📝 Apuntes")
+                self.study_tabs.set("Apuntes")
         except Exception:
             pass
 
@@ -4171,7 +4163,7 @@ CONSEJOS:
             return
         cards = getattr(self, "_study_cards", [])
         if not cards:
-            self.card_title_lbl.configure(text="❓ Tarjeta de Repaso", text_color=C["accent"])
+            self.card_title_lbl.configure(text="Tarjeta de Repaso", text_color=C["accent"])
             self.card_body_lbl.configure(
                 text="Selecciona o genera una adaptación con la plantilla 'Tarjetas de Repaso' para visualizar tus tarjetas interactivas de estudio."
             )
@@ -4183,15 +4175,15 @@ CONSEJOS:
         self.card_idx_lbl.configure(text=f"{self._card_idx + 1} / {len(cards)}")
 
         if getattr(self, "_card_flipped", False):
-            self.card_title_lbl.configure(text="💡 Respuesta / Definición", text_color=C["ok"])
+            self.card_title_lbl.configure(text="Respuesta / Definición", text_color=C["ok"])
             self.card_body_lbl.configure(text=back)
             if hasattr(self, "bflip_card"):
                 self.bflip_card.configure(text="↩ Ver Pregunta")
         else:
-            self.card_title_lbl.configure(text="❓ Pregunta / Concepto", text_color=C["accent"])
+            self.card_title_lbl.configure(text="Pregunta / Concepto", text_color=C["accent"])
             self.card_body_lbl.configure(text=front)
             if hasattr(self, "bflip_card"):
-                self.bflip_card.configure(text="🔄 Ver Respuesta")
+                self.bflip_card.configure(text="Ver Respuesta")
 
     def _flip_card(self):
         self._card_flipped = not getattr(self, "_card_flipped", False)
@@ -4242,7 +4234,7 @@ CONSEJOS:
                 justify="left",
             ).pack(anchor="w", padx=10, pady=(8, 4))
             albl = self._lbl(
-                qf, f"💡 Respuesta: {a}", font=(self.FB, 10), text_color=C["ok"], wraplength=360, justify="left"
+                qf, f"Respuesta: {a}", font=(self.FB, 10), text_color=C["ok"], wraplength=360, justify="left"
             )
             albl.pack(anchor="w", padx=10, pady=(0, 6))
 
@@ -4268,7 +4260,7 @@ CONSEJOS:
                 self.glossary_container, fg_color=C["card"], corner_radius=6, border_width=1, border_color=C["border"]
             )
             gf.pack(fill="x", padx=6, pady=4)
-            self._lbl(gf, f"📌 {term}", font=(self.FB, 11, "bold"), text_color=C["accent"]).pack(
+            self._lbl(gf, f"{term}", font=(self.FB, 11, "bold"), text_color=C["accent"]).pack(
                 anchor="w", padx=10, pady=(6, 2)
             )
             self._lbl(gf, defn, font=(self.FB, 10), text_color=C["text"], wraplength=360, justify="left").pack(
@@ -5285,11 +5277,11 @@ CONSEJOS:
             try:
                 col = C["ok"] if status_kind == "ok" else (C["warn"] if status_kind == "warn" else C["err"])
                 if status_kind == "ok":
-                    label = "🎙️ Mic: Listo (OK)"
+                    label = "Mic: Listo (OK)"
                 elif status_kind == "warn":
-                    label = "🎙️ Mic: Débil"
+                    label = "Mic: Débil"
                 else:
-                    label = "🎙️ Mic: Sin señal"
+                    label = "Mic: Sin señal"
                 txt_col = "#0F172A" if status_kind == "warn" else "#FFFFFF"
                 if CTK:
                     btn.configure(text=label, fg_color=col, text_color=txt_col)
@@ -5307,9 +5299,9 @@ CONSEJOS:
         if btn is not None:
             try:
                 if CTK:
-                    btn.configure(text="🎙️ Probando...", fg_color=C["button"])
+                    btn.configure(text="Probando...", fg_color=C["button"])
                 else:
-                    btn.configure(text="🎙️ Probando...", bg=C["button"])
+                    btn.configure(text="Probando...", bg=C["button"])
             except Exception:
                 pass
 
@@ -5607,19 +5599,19 @@ CONSEJOS:
                 mm = int(sec // 60)
                 ss = int(sec % 60)
                 menu.add_command(
-                    label=f"🔊 Reproducir desde {mm:02d}:{ss:02d}",
+                    label=f"Reproducir desde {mm:02d}:{ss:02d}",
                     command=lambda s=sec: self._play_from_timestamp(s),
                 )
                 menu.add_separator()
 
             menu.add_command(
-                label="📋 Copiar este párrafo",
+                label="Copiar este párrafo",
                 command=lambda p=paragraph_text: self._copy_paragraph(p),
             )
 
             # Opción para convertir párrafo en tarjeta de estudio
             menu.add_command(
-                label="🗂️ Crear tarjeta de estudio",
+                label="Crear tarjeta de estudio",
                 command=lambda p=paragraph_text: self._create_card_from_text(p),
             )
 
@@ -5649,7 +5641,7 @@ CONSEJOS:
             self._card_flipped = False
             self._render_current_card()
             if hasattr(self, "study_tabs"):
-                self.study_tabs.set("🗂️ Tarjetas")
+                self.study_tabs.set("Tarjetas")
             self._show_toast("Tarjeta de estudio creada", kind="ok")
         except Exception:
             pass
@@ -6344,9 +6336,9 @@ if __name__ == "__main__":
             prog_path = sys.argv[i + 3] if len(sys.argv) > i + 3 else "selftest_progress.txt"
             # Usa el modelo POR DEFECTO de la config (ahora 'base'): el selftest
             # del despliegue valida asi el modelo real que recibe el usuario.
-            eng = LocalWhisperEngine(
-                load_config().get("local_model", "base"), load_config().get("whisper_language", "es")
-            )
+            cfg = dict(load_config())
+            cfg["transcription_mode"] = "local"
+            eng = build_local_engine(cfg)
             msgs = []
 
             def _prog(frac, total, msg):

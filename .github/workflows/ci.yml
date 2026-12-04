@@ -2,7 +2,7 @@ name: CI
 
 # #10 — Regresión automática ampliada (2026-08): compila todos los .py y
 # ejecuta la suite de tests del núcleo mediante run_ci_suite.py, la ÚNICA
-# fuente de verdad de la lista y de la ejecución (31 tests: UI smoke/v91,
+# fuente de verdad de la lista y de la ejecución (todos los tests: UI smoke/v91,
 # WCAG, privacidad, seguridad del servidor Colab, gestor de modelos, motores
 # local/parakeet/cloud, integración de transcripción, core, migración de
 # config, exportación DOCX/PDF, E2E de UI headless, estrés, mejoras v10,
@@ -39,20 +39,11 @@ jobs:
       - name: Instalar ruff y mypy
         run: pip install --quiet ruff mypy
       - name: Ruff lint
-        run: |
-          ruff check . --select E,W,F,I,N,UP,B \
-            --ignore E402,E501,E722,E731,E741,F401,F841 \
-            B007,B905,N801,N802,N803,N806,N811,N812,N813,N814,N815,N816,N817,N818 \
-            UP007,UP031 --statistics 2>&1 || true
-          echo "LINT_COMPLETE"
+        run: ruff check . --statistics
       - name: Ruff format check
-        run: |
-          ruff format --check . 2>&1 || true
-          echo "FORMAT_CHECK_COMPLETE"
-      - name: Type check (mypy, estricto)
-        run: |
-          mypy --config-file mypy.ini --disable-error-code=import-untyped --disable-error-code=import-not-found --disable-error-code=attr-defined --disable-error-code=var-annotated --disable-error-code=no-redef --disable-error-code=misc --disable-error-code=assignment --disable-error-code=union-attr --disable-error-code=index --disable-error-code=operator --disable-error-code=call-overload --disable-error-code=arg-type --disable-error-code=return-value --disable-error-code=has-type --disable-error-code=name-defined --disable-error-code=dict-item --exclude 'backup_AudioClass.*|test_.*\.py' .
-          echo "MYPY_CHECK_COMPLETE"
+        run: ruff format --check .
+      - name: Type check (mypy)
+        run: mypy --config-file mypy.ini .
 
   validate-changelog:
     name: Validar CHANGELOG.md
@@ -63,7 +54,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validar formato del changelog
-        run: python3 validate_changelog.py
+        run: python3 validate_changelog.py --check-project
       - name: Validar version del tag (si aplica)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -102,6 +93,8 @@ jobs:
   tests:
     name: Suite completa de tests del fuente (run_ci_suite.py)
     runs-on: ubuntu-latest
+    env:
+      AUDIOCLASS_JUNIT_XML: ci_suite_junit.xml
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -232,8 +225,22 @@ jobs:
         run: python -u run_ci_suite.py test_core_units
       - name: "Unit tests de migración config (test_config_migration)"
         run: python -u run_ci_suite.py test_config_migration
+      - name: "Test protocolo anti fallos (test_protocolo_anti_fallos)"
+        run: python -u run_ci_suite.py test_protocolo_anti_fallos
+      - name: "Test versionado (test_versioning)"
+        run: python -u run_ci_suite.py test_versioning
+      - name: "Test factoria de motores (test_transcription_factory)"
+        run: python -u run_ci_suite.py test_transcription_factory
       - name: "Test benchmark de modelos (test_benchmark_models)"
         run: python -u run_ci_suite.py test_benchmark_models
+      - name: Subir reporte JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-report
+          path: ci_suite_junit.xml
+          if-no-files-found: warn
+          retention-days: 30
 
   coverage:
     name: Cobertura de código (pytest-cov)
@@ -292,18 +299,15 @@ jobs:
             audioclass_server.py audioclass_colab_server_v91.py \
             app_metrics.py config_backup.py toast_ui.py \
             update_dialog_ui.py config_dialog.py mic_optimizer_ui.py \
-            -ll --skip B101,B110,B311,B603 -f json -o bandit_report.json || true
+            -ll --skip B101,B110,B311,B603 -f json -o bandit_report.json
           bandit -r audioclass_v91.py audioclass_core.py config_manager.py \
             ai_providers.py recording_engine.py export_utils.py \
             audioclass_server.py audioclass_colab_server_v91.py \
             app_metrics.py config_backup.py toast_ui.py \
             update_dialog_ui.py config_dialog.py mic_optimizer_ui.py \
-            -ll --skip B101,B110,B311,B603 -f screen || true
-          echo "BANDIT_SCAN_COMPLETE"
+            -ll --skip B101,B110,B311,B603 -f screen
       - name: Safety dependency check
-        run: |
-          safety check -r requirements_v91.txt --output json > safety_report.json || true
-          echo "SAFETY_CHECK_COMPLETE"
+        run: safety check -r requirements_v91.txt --output json > safety_report.json
       - name: Subir reportes de seguridad
         uses: actions/upload-artifact@v4
         if: always()
