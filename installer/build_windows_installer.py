@@ -85,6 +85,7 @@ def main():
     iscc = find_iscc()
     if not iscc:
         raise SystemExit("Inno Setup no está instalado; instala Inno Setup 6 o ejecuta ISCC.exe manualmente.")
+    print(f"ISCC {iscc}", flush=True)
     subprocess.run([iscc, str(iss)], cwd=ROOT, check=True)
     installer = ROOT / "installer" / "output" / output_name
     if not installer.is_file():
