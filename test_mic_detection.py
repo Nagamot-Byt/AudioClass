@@ -59,9 +59,13 @@ check("segundo elemento float", isinstance(result[1], (float, np.floating)), f"t
 
 
 # ── Test 2: Si hay dispositivos de entrada, el id es valido ───────────────
+# Un runner de CI (o un equipo sin micrófono) puede no tener entradas: en ese
+# caso el contrato es NO crashear y devolver None, no fallar el test.
 print("\n-- Dispositivos --")
 devs = _input_devices()
-check("lista dispositivos no vacia", len(devs) > 0, f"count={len(devs)}")
+check("dispositivos es lista", isinstance(devs, list), f"tipo={type(devs)}")
+if not devs:
+    print("  SKIP sin dispositivos de entrada en este equipo (entorno headless)")
 
 if result[0] is not None:
     all_devs = sd.query_devices()
