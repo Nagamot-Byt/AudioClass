@@ -103,7 +103,8 @@ jobs:
       - name: Dependencias mínimas
         run: |
           pip install --quiet numpy scipy sounddevice matplotlib fpdf2 pypdf \
-            requests customtkinter
+            requests customtkinter noisereduce python-docx darkdetect \
+            soundfile cryptography pytest
           pip install --quiet openai-whisper
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet faster-whisper
@@ -215,6 +216,8 @@ jobs:
         run: python -u run_ci_suite.py test_audio_quality_solver
       - name: "Test quality gate E2E (test_quality_gate_e2e)"
         run: python -u run_ci_suite.py test_quality_gate_e2e
+      - name: "Test integridad simulada + troubleshooting (test_simulated_integrity)"
+        run: python -u run_ci_suite.py test_simulated_integrity
       - name: "Test módulos en exe (test_exe_has_modules)"
         run: python -u run_ci_suite.py test_exe_has_modules
       - name: "Test funcionalidades piloto (test_pilot_features)"

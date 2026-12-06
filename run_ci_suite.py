@@ -82,6 +82,7 @@ SUITE = [
     ("test_transcribe_stub", r"STUB_TRANSCRIBE_OK"),
     ("test_audio_quality_solver", r"Todos los tests pasaron."),
     ("test_quality_gate_e2e", r"QUALITY_GATE_E2E_OK"),
+    ("test_simulated_integrity", r"SIMULATED_INTEGRITY_OK"),
     ("test_exe_has_modules", r"EXE_MODULES_OK"),
     ("test_pilot_features", r"(?m)^OK$"),
     ("test_transcription_integration", r"TRANSCRIPTION_INTEGRATION_OK"),

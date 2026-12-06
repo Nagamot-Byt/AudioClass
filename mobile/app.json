@@ -12,6 +12,14 @@
       "backgroundColor": "#0f172a"
     },
     "assetBundlePatterns": ["**/*"],
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "AudioClass necesita el micrófono para grabar tu clase."
+        }
+      ]
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.audioclass.mobile",

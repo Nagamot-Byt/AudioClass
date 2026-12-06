@@ -23,7 +23,9 @@ jobs:
         shell: bash
         run: |
           pip install --quiet numpy scipy sounddevice matplotlib fpdf2 pypdf \
-            requests customtkinter openai-whisper huggingface_hub
+            requests customtkinter openai-whisper huggingface_hub \
+            noisereduce python-docx darkdetect soundfile cryptography \
+            google-auth google-auth-oauthlib google-api-python-client pytest
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           pip install --quiet faster-whisper pyinstaller
       - name: Modelos whisper y CT2
@@ -250,6 +252,9 @@ jobs:
           kill $PID 2>/dev/null || true; wait $PID 2>/dev/null || true
           cat /tmp/selftest_out.txt 2>/dev/null | head -5
       - name: Firma de código macOS (self-signed)
+        # La firma self-signed no aporta confianza a Gatekeeper y depende del
+        # keychain del runner: un fallo aquí NO debe bloquear los artifacts.
+        continue-on-error: true
         run: |
           # Crear certificado self-signed y firmar el .app bundle
           # Self-signed: Gatekeeper mostrará advertencia pero el usuario
@@ -290,7 +295,7 @@ jobs:
 
           # Importar al keychain
           security import /tmp/signing.p12 -k "$KEYCHAIN" \
-            -P "$KEYCHAIN_PASS" -T /usr/bin/codesign 2>/dev/null
+            -P "$KEYCHAIN_PASS" -A -T /usr/bin/codesign 2>/dev/null || echo 'Import del certificado falló (se continua sin firma)'
           security set-key-partition-list -S apple-tool:,apple:,codesign: \
             -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" 2>/dev/null || true
 
