@@ -42,8 +42,21 @@ jobs:
         shell: powershell
         run: choco install innosetup -y --no-progress
       - name: Generar instalador Windows
+        id: installer
         shell: bash
-        run: python installer/build_windows_installer.py --compile
+        # --log hace que el script duplique TODO su stdout/stderr (incluida la
+        # salida de ISCC y el diagnostico de rutas) en iscc_build.log.
+        run: python installer/build_windows_installer.py --compile --log iscc_build.log
+      # Los logs de Actions no son publicos sin token: si ISCC falla, el log
+      # queda como artifact descargable para diagnosticar sin privilegios.
+      - name: Subir log de ISCC (solo si falla el instalador)
+        if: failure() && steps.installer.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iscc-build-log
+          path: iscc_build.log
+          if-no-files-found: warn
+          retention-days: 30
       - name: Self-signing (certificado temporal para integridad)
         shell: powershell
         run: |
