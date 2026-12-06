@@ -90,6 +90,40 @@ jobs:
         run: |
           python -c "import audioclass_core as c; print('CORE_IMPORT_OK', c.SAMPLE_RATE, c.OUTPUT_DIR)"
 
+  package:
+    name: Empaquetado (pip install)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Este job existe porque el build-backend de pyproject.toml estaba roto
+      # y packages.find no encontraba nada (sin __init__.py): pip install .
+      # fallaba al generar metadatos o producía un wheel vacío. Se instala con
+      # --no-deps para validar SOLO packaging (metadata, build, contenido):
+      # las dependencias reales (torch, whisper) no hacen falta aquí.
+      - name: Instalar el paquete (sin dependencias)
+        run: |
+          pip install --quiet --upgrade pip setuptools wheel
+          python -m pip install --no-deps --quiet .
+      - name: Comprobar el contenido instalado
+        # Se ejecuta desde /tmp para que el import use el paquete instalado y
+        # no los .py del checkout.
+        run: |
+          cd /tmp
+          python - <<'PY'
+          import importlib.util as u
+
+          import audioclass_version
+
+          esperados = ("theme", "export_utils", "config_manager", "ui_builder")
+          faltan = [m for m in esperados if u.find_spec(m) is None]
+          print("PACKAGE_IMPORT_OK", audioclass_version.VERSION, audioclass_version.__file__)
+          if faltan:
+              raise SystemExit(f"Modulos ausentes en el paquete: {faltan}")
+          PY
+
   tests:
     name: Suite completa de tests del fuente (run_ci_suite.py)
     runs-on: ubuntu-latest
@@ -363,7 +397,7 @@ jobs:
   deploy:
     name: Desplegar produccion
     runs-on: ubuntu-latest
-    needs: [tests, coverage, security, audit-tests]
+    needs: [tests, coverage, security, audit-tests, package]
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
