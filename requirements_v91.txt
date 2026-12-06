@@ -29,7 +29,7 @@ cryptography==50.0.2
 requests==2.34.2
 google-auth>=2.20.0
 google-auth-oauthlib>=1.2.0
-google-api-python-client>=2.100.0
+google-api-python-client>=2.202.0
 
 # Build
 pyinstaller==6.21.0
