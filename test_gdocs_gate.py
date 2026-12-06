@@ -28,10 +28,14 @@ def check(name, cond, detail=""):
 # ── 1) Disponibilidad real en este entorno ────────────────────────────────────
 v = ac._gdocs_importable()
 check("_gdocs_importable devuelve bool", isinstance(v, bool), f"v={v!r}")
-check("en este entorno sin oauth -> False", v is False)
+print(f"  google-auth-oauthlib disponible en este entorno: {v}")
 
 
 # ── 2) Gate en _export_docs cuando NO disponible ─────────────────────────────
+# Sólo tiene sentido sin el componente: con oauth instalado el gate NO debe
+# cortar (esa ruta la valida la sección 3). Antes se exigía `v is False` a
+# secas, así que el script reventaba con AttributeError en cualquier entorno
+# que tuviera google-auth-oauthlib.
 class Stub:
     def __init__(self):
         self.msgs = []
@@ -42,11 +46,14 @@ class Stub:
         self.msgs.append((kind, title, msg))
 
 
-s = Stub()
-ac.App._export_docs(s)  # no tiene docs_exporter: si el gate falla, AttributeError
-check("gate corta sin tocar el exportador", len(s.msgs) == 1 and s.last_text == "texto", str(s.msgs))
-check("mensaje menciona 'no disponible'", any("no está disponible" in m[2] for m in s.msgs))
-check("mensaje menciona google-auth-oauthlib", any("google-auth-oauthlib" in m[2] for m in s.msgs))
+if not v:
+    s = Stub()
+    ac.App._export_docs(s)  # no tiene docs_exporter: si el gate falla, AttributeError
+    check("gate corta sin tocar el exportador", len(s.msgs) == 1 and s.last_text == "texto", str(s.msgs))
+    check("mensaje menciona 'no disponible'", any("no está disponible" in m[2] for m in s.msgs))
+    check("mensaje menciona google-auth-oauthlib", any("google-auth-oauthlib" in m[2] for m in s.msgs))
+else:
+    print("  [SKIP] gate bloqueante: google-auth-oauthlib está instalado aquí")
 
 
 # ── 3) Con el componente disponible, el gate deja pasar ───────────────────────

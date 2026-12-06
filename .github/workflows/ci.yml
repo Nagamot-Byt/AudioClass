@@ -310,18 +310,23 @@ jobs:
           python -m pytest test_core_units.py test_config_manager.py \
             test_refactored_modules.py test_config_migration.py \
             test_adapt_engines.py test_theme_export_utils.py \
-            --cov=config_manager --cov=template_plugins --cov=theme \
+            --cov=audioclass_core --cov=config_manager \
+            --cov=template_plugins --cov=theme \
             --cov=update_checker --cov=locales/i18n \
             --cov=ai_providers --cov=recording_engine \
             --cov=export_utils --cov=ui_builder \
             --cov-report=term-missing --cov-report=html \
-            --cov-fail-under=70 -v
+            --cov-fail-under=38 -v
           echo "COVERAGE_REPORT_GENERATED"
-        # test_theme_export_utils.py cubre theme.py (93%) y export_utils.py
-        # (100%), que antes arrastraban el total: la suite mide 86% de estos
-        # módulos, así que el umbral vuelve a 70%. Los tests de fuentes se
-        # saltan solos con pytest.importorskip si el runner no trae tkinter,
-        # y aun así el total queda muy por encima de 70.
+        # audioclass_core.py (1402 statements, el módulo más grande que estos
+        # tests ejercitan de verdad) FALTABA: el total del 86% se calculaba
+        # sólo sobre 4 ficheros y el resto de --cov se declaraba sin importarse
+        # nunca (module-not-imported), así que el número no representaba nada.
+        # Con el core dentro el total real medido es 41%: el umbral baja a 38
+        # (3 puntos de margen para runners sin tkinter, que saltan los tests de
+        # fuentes). audioclass_v91.py (6391 líneas de GUI) no se mide aquí
+        # porque ningún test de este job lo importa; su cobertura son los
+        # smoke/E2E de UI que corren en el job "tests", no pytest-cov.
         # test_lang_auto.py NO entra aquí: instala fakes de whisper al
         # importarse y, cuando pytest ya importó el motor con los ficheros
         # anteriores, esos fakes llegan tarde y el fichero falla (orden de
