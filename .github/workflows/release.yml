@@ -43,15 +43,7 @@ jobs:
         run: choco install innosetup -y --no-progress
       - name: Generar instalador Windows
         shell: bash
-        run: |
-          set -o pipefail
-          python installer/build_windows_installer.py --compile 2>&1 | tee /tmp/iss.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            echo "--- salida de ISCC (últimas líneas) ---"
-            tail -n 12 /tmp/iss.log | while IFS= read -r line; do echo "::error::$line"; done
-            exit "$status"
-          fi
+        run: python installer/build_windows_installer.py --compile
       - name: Self-signing (certificado temporal para integridad)
         shell: powershell
         run: |

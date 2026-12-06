@@ -86,7 +86,14 @@ def main():
     if not iscc:
         raise SystemExit("Inno Setup no está instalado; instala Inno Setup 6 o ejecuta ISCC.exe manualmente.")
     print(f"ISCC {iscc}", flush=True)
-    subprocess.run([iscc, str(iss)], cwd=ROOT, check=True)
+    proc = subprocess.run([iscc, str(iss)], cwd=ROOT, text=True, capture_output=True)
+    salida = f"{proc.stdout or ''}{proc.stderr or ''}"
+    sys.stdout.write(salida)
+    if proc.returncode != 0:
+        # En CI los logs requieren token: las anotaciones ::error:: son públicas.
+        for linea in salida.strip().splitlines()[-12:]:
+            print(f"::error::{linea}")
+        return proc.returncode
     installer = ROOT / "installer" / "output" / output_name
     if not installer.is_file():
         raise SystemExit(f"Inno Setup no generó {installer}")
