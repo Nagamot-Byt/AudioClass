@@ -33,13 +33,23 @@ def find_exe(explicit=None):
 
 
 def render(exe):
-    relative = os.path.relpath(exe, ROOT / "installer")
-    exe_iss = relative.replace("/", "\\")
-    output_dir = (ROOT / "installer" / "output").relative_to(ROOT).as_posix().replace("/", "\\")
+    # Inno resuelve las rutas relativas contra la carpeta del .iss (installer/),
+    # no contra la raíz del repo: se emiten todas ABSOLUTAS para que LicenseFile
+    # y los [Files] encuentren los documentos reales en cualquier máquina.
+    def _win(p):
+        return os.path.abspath(p).replace("/", "\\")
+
+    output_dir = _win(ROOT / "installer" / "output")
     output_name = f"AudioClass_{VERSION}_Setup.exe"
     text = TEMPLATE.read_text(encoding="utf-8")
     text = text.replace("{{APP_VERSION}}", VERSION)
-    text = text.replace("{{APP_EXE}}", exe_iss)
+    text = text.replace("{{APP_EXE}}", _win(exe))
+    text = text.replace("{{LICENCIA}}", _win(ROOT / "LICENCIA.txt"))
+    text = text.replace("{{LEEME}}", _win(ROOT / "LEEME.txt"))
+    text = text.replace("{{EULA}}", _win(ROOT / "EULA.txt"))
+    text = text.replace("{{AVISO}}", _win(ROOT / "AVISO_DE_PRIVACIDAD.txt"))
+    text = text.replace("{{TERCEROS}}", _win(ROOT / "TERCEROS_Y_LICENCIAS.md"))
+    text = text.replace("{{GUIA}}", _win(ROOT / "GUIA_DE_USO.md"))
     text = text.replace("{{OUTPUT_DIR}}", output_dir)
     text = text.replace("{{OUTPUT_NAME}}", output_name)
     OUTPUT_ISS.write_text(text, encoding="utf-8")

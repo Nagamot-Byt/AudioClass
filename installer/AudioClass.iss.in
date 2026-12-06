@@ -8,6 +8,8 @@
 #define OutputName "{{OUTPUT_NAME}}"
 
 [Setup]
+; Rutas absolutas: Inno resuelve las relativas contra la carpeta del .iss,
+; que no es la raiz del repo.
 AppId={{0BB5EEED-D2D7-4FA8-A561-116CC9B5041B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -18,7 +20,7 @@ AppUpdatesURL={#MyAppURL}
 DefaultDirName={autopf}\AudioClass
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-LicenseFile=LICENCIA.txt
+LicenseFile={{LICENCIA}}
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputName}
 Compression=lzma2/max
@@ -41,12 +43,12 @@ Name: "desktopicon"; Description: "Crear icono en el escritorio"; GroupDescripti
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
-Source: "LEEME.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "LICENCIA.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "AVISO_DE_PRIVACIDAD.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "TERCEROS_Y_LICENCIAS.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "GUIA_DE_USO.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{LEEME}}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{LICENCIA}}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{EULA}}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{AVISO}}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{TERCEROS}}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{{GUIA}}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
