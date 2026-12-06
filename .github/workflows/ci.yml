@@ -275,8 +275,7 @@ jobs:
         run: |
           python -m pytest test_core_units.py test_config_manager.py \
             test_refactored_modules.py test_config_migration.py \
-            test_adapt_engines.py test_lang_auto.py \
-            test_theme_export_utils.py \
+            test_adapt_engines.py test_theme_export_utils.py \
             --cov=config_manager --cov=template_plugins --cov=theme \
             --cov=update_checker --cov=locales/i18n \
             --cov=ai_providers --cov=recording_engine \
@@ -289,6 +288,11 @@ jobs:
         # módulos, así que el umbral vuelve a 70%. Los tests de fuentes se
         # saltan solos con pytest.importorskip si el runner no trae tkinter,
         # y aun así el total queda muy por encima de 70.
+        # test_lang_auto.py NO entra aquí: instala fakes de whisper al
+        # importarse y, cuando pytest ya importó el motor con los ficheros
+        # anteriores, esos fakes llegan tarde y el fichero falla (orden de
+        # colección, no cobertura). Ya corre aislado en su propio paso del job
+        # "tests" y no aporta ninguna línea de los módulos medidos.
       - name: Subir reporte de cobertura
         uses: actions/upload-artifact@v4
         if: always()
