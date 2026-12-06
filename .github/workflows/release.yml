@@ -40,7 +40,7 @@ jobs:
           PYTHONUTF8: "1"
       - name: Instalar Inno Setup
         shell: powershell
-        run: choco install inno-setup -y --no-progress
+        run: choco install innosetup -y --no-progress
       - name: Generar instalador Windows
         shell: bash
         run: python installer/build_windows_installer.py --compile
