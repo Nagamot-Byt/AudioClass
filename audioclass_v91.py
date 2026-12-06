@@ -5282,7 +5282,7 @@ CONSEJOS:
                     label = "Mic: Débil"
                 else:
                     label = "Mic: Sin señal"
-                txt_col = "#0F172A" if status_kind == "warn" else "#FFFFFF"
+                txt_col = _btn_text_color(col)
                 if CTK:
                     btn.configure(text=label, fg_color=col, text_color=txt_col)
                 else:
@@ -5299,9 +5299,17 @@ CONSEJOS:
         if btn is not None:
             try:
                 if CTK:
-                    btn.configure(text="Probando...", fg_color=C["button"])
+                    btn.configure(
+                        text="Probando...",
+                        fg_color=C["button"],
+                        text_color=_btn_text_color(C["button"]),
+                    )
                 else:
-                    btn.configure(text="Probando...", bg=C["button"])
+                    btn.configure(
+                        text="Probando...",
+                        bg=C["button"],
+                        fg=_btn_text_color(C["button"]),
+                    )
             except Exception:
                 pass
 
