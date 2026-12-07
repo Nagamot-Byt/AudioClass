@@ -220,7 +220,7 @@ Si conectas AudioClass con un servidor Colab propio:
 
 ## Versión y verificación de descargas
 
-Esta guía corresponde a **AudioClass v9.2.1**. Los paquetes de publicación incluyen
+Esta guía corresponde a **AudioClass v9.2.2**. Los paquetes de publicación incluyen
 `SHA256SUMS`. Para comprobar una descarga desde la carpeta de artefactos:
 
 ```bash

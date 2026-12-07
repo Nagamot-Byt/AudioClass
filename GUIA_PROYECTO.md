@@ -89,7 +89,7 @@ bash desplegar_produccion.sh --with-onedir --skip-benchmark
 
 # Instalador Inno Setup (requiere Inno Setup 6)
 python installer/build_windows_installer.py --compile
-# Salida: installer/output/AudioClass_9.2.1_Setup.exe
+# Salida: installer/output/AudioClass_9.2.2_Setup.exe
 ```
 
 ### Linux
@@ -100,7 +100,7 @@ bash build_linux.sh --onedir    # carpeta (~2.4GB, recomendado)
 # Paquete .deb desde el binario onefile ya compilado
 bash packaging/deb/build_deb.sh --onefile
 # Desde la carpeta onedir: bash packaging/deb/build_deb.sh --onedir
-# Salida: releases/AudioClass_9.2.1_amd64.deb
+# Salida: releases/AudioClass_9.2.2_amd64.deb
 ```
 
 ### macOS

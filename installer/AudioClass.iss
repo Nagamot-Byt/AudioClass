@@ -1,11 +1,11 @@
 #define MyAppName "AudioClass"
-#define MyAppVersion "9.2.1"
+#define MyAppVersion "9.2.2"
 #define MyAppPublisher "AudioClass"
 #define MyAppURL "https://github.com/Nagamot-Byt/AudioClass"
 #define MyAppExeName "AudioClass.exe"
 #define SourceExe "..\dist\AudioClass.exe"
 #define OutputDir "installer\output"
-#define OutputName "AudioClass_9.2.1_Setup.exe"
+#define OutputName "AudioClass_9.2.2_Setup.exe"
 
 [Setup]
 AppId={{0BB5EEED-D2D7-4FA8-A561-116CC9B5041B}
@@ -29,7 +29,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequiredOverridesAllowed=dialog
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=9.2.1.0
+VersionInfoVersion=9.2.2.0
 VersionInfoProductName={#MyAppName}
 
 [Languages]

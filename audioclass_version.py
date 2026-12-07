@@ -1,4 +1,4 @@
-VERSION = "9.2.1"
+VERSION = "9.2.2"
 
 
 def release_tag() -> str:

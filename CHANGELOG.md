@@ -1,5 +1,20 @@
 # Changelog
 
+## [9.2.2] - 2026-12-06
+
+### Added
+- **`test_core_extra.py`**: 71 pruebas de las ramas duras de `audioclass_core.py` — medición de RAM, recomendación de motor, DSP auxiliar, `transcribe()` (cancelación temprana, silencio digital, conversión de formatos, multi-chunk con dedupe de timestamps, reintento sin VAD, idioma automático), `load()` con dobles de whisper, adaptación multi-proveedor (Gemini/OpenAI/Ollama/DeepSeek/Groq) y exportación a Google Docs. Sin red, sin claves y sin hardware de audio.
+- **`test_core_extra` en la suite única** (`run_ci_suite.SUITE`): el driver del CI y `desplegar_produccion.sh` ejecutan ya esas pruebas junto al resto (36 entradas).
+
+### Fixed
+- **Cobertura representativa**: el job de cobertura mide `audioclass_core.py` (1402 statements, el módulo más grande que los tests ejercitan de verdad), que antes quedaba fuera del total. `audioclass_core.py` pasa de 25% a 60% y el total de 41% a 67%; el umbral sube de 38 a 55.
+- **Scripts de verificación convertidos en tests reales** (`test_script_checks.py`): pytest los colectaba como "0 tests" y los daba por buenos sin ejecutar sus comprobaciones.
+- **Empaquetado**: `build-backend = "setuptools.build_meta"` y `packages`/`py-modules` válidos, con un job nuevo que verifica `pip install` del paquete.
+- **Instalador Windows**: localización de ISCC independiente de su versión y log completo de ISCC como artifact cuando la compilación falla.
+
+### Testing
+- Job de cobertura: `test_lang_auto` fuera (instala fakes de whisper al importarse y rompía el resto del fichero por orden de colección); sigue corriendo aislado en su paso de la suite.
+
 ## [9.2.1] - 2026-11-03
 
 ### Added

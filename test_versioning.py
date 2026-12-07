@@ -41,7 +41,7 @@ def main():
 
     iss = (ROOT / "installer/AudioClass.iss").read_text(encoding="utf-8")
     check("instalador Windows usa la version canonica", f'#define MyAppVersion "{VERSION}"' in iss)
-    check("instalador Windows publica Setup", "AudioClass_9.2.1_Setup.exe" in iss)
+    check("instalador Windows publica Setup", f"AudioClass_{VERSION}_Setup.exe" in iss)
     check("script .deb presente", (ROOT / "packaging/deb/build_deb.sh").is_file())
 
     mobile = (ROOT / "mobile/app.json").read_text(encoding="utf-8")
