@@ -100,16 +100,21 @@ def test_ram_linux_proc_meminfo():
 
 def test_ram_darwin_estima_70_por_ciento(monkeypatch):
     """En macOS no hay RAM libre: se estima el 70% del total."""
+    # En CI Linux, monkeypatch tanto platform como la ruta /proc/meminfo
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: b"17179869184\n")
+    monkeypatch.setattr(ac.os.path, "exists", lambda *a, **kw: False)
     assert ac._total_ram_mb() == 17179869184 // (1024 * 1024)
     assert ac._free_ram_mb() == int((17179869184 // (1024 * 1024)) * 0.7)
 
 
 def test_ram_devuelve_none_si_no_puede_medir(monkeypatch):
     """Sin /proc/meminfo y sin macOS, la medición no inventa números."""
+    # En Linux, monkeypatch tanto sys.platform como os.path.exists para /proc/meminfo
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(ac.os.path, "exists", lambda *a, **kw: False)
+    # También monkeypatch open para /proc/meminfo por si acaso
+    monkeypatch.setattr("builtins.open", lambda *a, **kw: open(os.devnull))
     assert ac._free_ram_mb() is None
     assert ac._total_ram_mb() is None
 
