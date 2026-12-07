@@ -38,6 +38,16 @@ jobs:
         run: bash desplegar_produccion.sh --with-onedir --skip-benchmark
         env:
           PYTHONUTF8: "1"
+      # Los logs de Actions no son publicos sin token: sin esto, un fallo del
+      # despliegue (fase de tests o de build) no deja ningun rastro descargable.
+      - name: Subir log del despliegue (solo si falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-log
+          path: despliegue.log
+          if-no-files-found: warn
+          retention-days: 30
       - name: Instalar Inno Setup
         shell: powershell
         run: choco install innosetup -y --no-progress
