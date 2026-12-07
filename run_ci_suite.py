@@ -86,6 +86,7 @@ SUITE = [
     ("test_exe_has_modules", r"EXE_MODULES_OK"),
     ("test_pilot_features", r"(?m)^OK$"),
     ("test_transcription_integration", r"TRANSCRIPTION_INTEGRATION_OK"),
+    ("test_core_extra", r"CORE_EXTRA_OK"),
     ("test_core_units", r"CORE_UNITS_OK"),
     ("test_config_migration", r"CONFIG_MIGRATION_OK"),
     ("test_protocolo_anti_fallos", r"PROTOCOLO_ANTI_FALLOS_OK"),

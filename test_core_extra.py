@@ -8,10 +8,14 @@ exportación a Google Docs) sin red, sin claves de API y sin hardware de audio.
 
 Ejecutar:
     python -m pytest test_core_extra.py -q
+    python test_core_extra.py            # misma corrida vía pytest, con marca CORE_EXTRA_OK
 """
 
+import os
 import subprocess
 import sys
+import threading
+import time
 import types
 
 import numpy as np
@@ -613,3 +617,243 @@ def test_gdocs_save_token_escribe_el_json(tmp_path):
     exp = ac.GoogleDocsExporter(token_path=str(destino))
     exp._save_token(types.SimpleNamespace(to_json=lambda: '{"ok": true}'))
     assert destino.read_text(encoding="utf-8") == '{"ok": true}'
+
+
+# ── transcribe(): cancelación, silencio, camino secuencial y backend ────────
+# Nada de esto carga un modelo real: el motor se construye con un doble que
+# implementa la interfaz de whisper (faster-whisper devuelve (segmentos, info),
+# openai-whisper devuelve el dict de siempre).
+
+
+class _Segmento:
+    def __init__(self, text, start=0.0, end=1.0):
+        self.text = text
+        self.start = start
+        self.end = end
+
+
+class _Info:
+    language = "es"
+
+
+class _ModeloWhisper:
+    """Doble de openai-whisper: respuestas encoladas o texto por defecto."""
+
+    def __init__(self, respuestas=None):
+        self.calls = []
+        self.respuestas = list(respuestas or [])
+
+    def transcribe(self, audio, **kwargs):
+        self.calls.append(kwargs)
+        if self.respuestas:
+            respuesta = self.respuestas.pop(0)
+            if isinstance(respuesta, Exception):
+                raise respuesta
+            return respuesta
+        return {"text": "texto de clase", "segments": [{"start": 0.0, "end": 1.0, "text": "texto de clase"}]}
+
+    def detect_language(self, mel):  # usado por el modo auto del backend openai
+        return {"es": 0.9, "en": 0.1}
+
+
+class _ModeloFaster:
+    """Doble de faster-whisper: (segmentos, info) en vez de un dict."""
+
+    def __init__(self, falla_con_vad=False):
+        self.calls = []
+        self.falla_con_vad = falla_con_vad
+
+    def transcribe(self, audio, **kwargs):
+        self.calls.append(kwargs)
+        if self.falla_con_vad and kwargs.get("vad_filter"):
+            raise RuntimeError("onnxruntime no puede con este audio")
+        return [_Segmento(" hola clase ", 0.5, 2.5)], _Info()
+
+
+def _wav(tmp_path, data, sr=SR):
+    ruta = tmp_path / "audio.wav"
+    ac.wavfile.write(str(ruta), sr, data)
+    return str(ruta)
+
+
+def _motor(backend="openai", modelo=None, language="es"):
+    eng = ac.LocalWhisperEngine(model_name="tiny", language=language, backend=backend)
+    eng.model = modelo if modelo is not None else _ModeloWhisper()
+    return eng
+
+
+def test_transcribe_cancelado_antes_de_arrancar(tmp_path):
+    cancel = threading.Event()
+    cancel.set()
+    eng = _motor()
+    assert eng.transcribe(_wav(tmp_path, _speech(1.0).astype(np.float32)), cancel_event=cancel) == {"cancelled": True}
+    assert eng.model.calls == []
+
+
+def test_transcribe_detecta_silencio_digital(tmp_path):
+    eng = _motor()
+    res = eng.transcribe(_wav(tmp_path, np.zeros(SR * 2, dtype=np.int16)))
+    assert res["silence"] is True
+    assert res["text"] == "" and res["segments"] == [] and res["chunks"] == 0
+    assert "SILENCIO DIGITAL" in res["silence_msg"]
+    assert eng.model.calls == [], "no debe transcribir silencio digital"
+
+
+def test_transcribe_convierte_int32_y_estereo(tmp_path):
+    audio = np.stack([np.zeros(SR, dtype=np.int32), np.zeros(SR, dtype=np.int32)], axis=1)
+    eng = _motor()
+    # check_silence=False: aquí solo se comprueba el camino de conversión.
+    res = eng.transcribe(_wav(tmp_path, audio), check_silence=False)
+    assert res["chunks"] == 1
+    assert eng.model.calls[0]["language"] == "es"
+
+
+def test_transcribe_secuencial_openai_usa_prompt_academico(tmp_path):
+    modelo = _ModeloWhisper()
+    eng = _motor(modelo=modelo)
+    res = eng.transcribe(_wav(tmp_path, _speech(2.0).astype(np.float32)))
+    assert res["text"] == "texto de clase"
+    assert (res["chunks"], res["workers"], res["language"], res["backend"]) == (1, 1, "es", "openai")
+    assert res["chunks_omitidos"] == 0
+    assert "hallucination" not in res
+    assert modelo.calls[0]["initial_prompt"].startswith("Esta es una transcripción de una clase universitaria")
+    assert modelo.calls[0]["condition_on_previous_text"] is True
+
+
+def test_transcribe_multi_chunk_secuencial_ajusta_timestamps(tmp_path, monkeypatch):
+    # cores=1 fuerza el camino secuencial aunque haya varios chunks.
+    monkeypatch.setattr(ac.os, "cpu_count", lambda: 2)
+    psutil = sys.modules.get("psutil")
+    if psutil is not None:
+        monkeypatch.setattr(psutil, "cpu_count", lambda *a, **kw: 2)
+    modelo = _ModeloWhisper(
+        [
+            {
+                "text": "uno",
+                "segments": [{"start": 0.0, "end": 5.0, "text": "uno"}, {"start": 29.0, "end": 30.0, "text": "cola"}],
+            },
+            {"text": "dos", "segments": [{"start": 1.0, "end": 3.0, "text": "dos"}]},
+        ]
+    )
+    eng = _motor(modelo=modelo)
+    progreso, parciales = [], []
+    res = eng.transcribe(
+        _wav(tmp_path, _speech(40.0).astype(np.float32)),
+        timestamps=True,
+        progress_callback=lambda paso, total, msg: progreso.append(msg),
+        partial_callback=parciales.append,
+    )
+    assert res["chunks"] == 2 and res["workers"] == 1
+    assert res["text"] == "uno dos"
+    # El segmento de 29s cae en el solape del primer chunk: se descarta y se
+    # queda el del chunk 2, ya desplazado 28s.
+    assert [(s["text"], round(s["start"], 1)) for s in res["segments"]] == [("uno", 0.0), ("dos", 29.0)]
+    assert parciales == ["uno", "uno dos"]
+    assert progreso[-1] == "Chunk 2/2 listo"
+
+
+def test_transcribe_backend_faster_reintenta_sin_vad(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "onnxruntime", types.ModuleType("onnxruntime"))
+    modelo = _ModeloFaster(falla_con_vad=True)
+    eng = _motor(backend="faster", modelo=modelo)
+    res = eng.transcribe(_wav(tmp_path, _speech(2.0).astype(np.float32)), timestamps=True)
+    assert res["text"] == "hola clase"
+    assert res["backend"] == "faster"
+    assert len(modelo.calls) == 2
+    assert "vad_filter" not in modelo.calls[1], "el reintento va sin VAD"
+    assert [s["text"] for s in res["segments"]] == ["hola clase"]
+
+
+def test_transcribe_modo_auto_usa_el_idioma_detectado(tmp_path, monkeypatch):
+    whisper_falso = types.ModuleType("whisper")
+    whisper_falso.log_mel_spectrogram = lambda audio: np.zeros((80, 3000), dtype=np.float32)
+    monkeypatch.setitem(sys.modules, "whisper", whisper_falso)
+    modelo = _ModeloWhisper()
+    modelo.detect_language = lambda mel: {"en": 0.8, "es": 0.2}
+    eng = _motor(modelo=modelo, language="auto")
+    res = eng.transcribe(_wav(tmp_path, _speech(2.0).astype(np.float32)))
+    assert res["language"] == "en"
+    assert modelo.calls[0]["initial_prompt"].startswith("This is a transcription of a university lecture")
+
+
+def test_transcribe_modo_auto_confianza_baja_asume_espanol(tmp_path, monkeypatch):
+    whisper_falso = types.ModuleType("whisper")
+    whisper_falso.log_mel_spectrogram = lambda audio: np.zeros((80, 3000), dtype=np.float32)
+    monkeypatch.setitem(sys.modules, "whisper", whisper_falso)
+    modelo = _ModeloWhisper()
+    modelo.detect_language = lambda mel: ("tokens", {"ja": 0.1, "en": 0.05})
+    eng = _motor(modelo=modelo, language="auto")
+    assert eng.transcribe(_wav(tmp_path, _speech(2.0).astype(np.float32)))["language"] == "es"
+
+
+def test_transcribe_marca_alucinacion_conocida(tmp_path):
+    modelo = _ModeloWhisper([{"text": "Transcribe faithfully only what the main speaker said", "segments": []}])
+    eng = _motor(modelo=modelo)
+    res = eng.transcribe(_wav(tmp_path, _speech(2.0).astype(np.float32)))
+    assert res["hallucination"] is True
+    assert res["hallucination_msg"]
+
+
+# ── load(): carga del modelo en hilo aparte ────────────────────────────────
+
+
+def _esperar_carga(eng, timeout=5.0):
+    fin = time.time() + timeout
+    while eng.loading and time.time() < fin:
+        time.sleep(0.01)
+
+
+def test_load_carga_el_modelo_y_avisa(monkeypatch):
+    eng = ac.LocalWhisperEngine(model_name="tiny", backend="openai")
+    monkeypatch.setattr(eng, "_resolve_model", lambda: "tiny")
+    monkeypatch.setattr(eng, "_load_model_obj", lambda ruta: "modelo-cargado")
+    eventos = []
+    eng.load(callback=lambda estado, info: eventos.append((estado, info)))
+    _esperar_carga(eng)
+    assert eng.ready is True and eng.model == "modelo-cargado"
+    assert eventos == [("ready", "tiny")]
+    assert eng.unloaded_idle is False
+
+
+def test_load_reporta_el_error_sin_dejar_ready(monkeypatch):
+    def _revienta(ruta):
+        raise OSError("modelo corrupto")
+
+    eng = ac.LocalWhisperEngine(backend="openai")
+    monkeypatch.setattr(eng, "_resolve_model", lambda: "tiny")
+    monkeypatch.setattr(eng, "_load_model_obj", _revienta)
+    eventos = []
+    eng.load(callback=lambda estado, info: eventos.append((estado, info)))
+    _esperar_carga(eng)
+    assert eng.ready is False and eng.loading is False
+    assert "modelo corrupto" in eng.error
+    assert eventos and eventos[0][0] == "error"
+
+
+def test_load_es_idempotente(monkeypatch):
+    eng = ac.LocalWhisperEngine(backend="openai")
+    eng.ready = True
+    monkeypatch.setattr(eng, "_load_model_obj", lambda ruta: pytest.fail("no debe recargar"))
+    eng.load()
+    assert eng.loading is False
+
+
+def main():
+    """Modo script: lo consume run_ci_suite.py igual que al resto de la suite.
+
+    Ejecuta con pytest (no hay lista duplicada de tests que se pueda quedar
+    desactualizada) e imprime la marca que el driver espera.
+    """
+    print("test_core_extra.py — cobertura de las ramas duras de audioclass_core.py\n")
+    try:
+        import pytest as _pytest
+    except ImportError:
+        print("CORE_EXTRA_FAIL (pytest no instalado)")
+        return 1
+    rc = int(_pytest.main([os.path.abspath(__file__), "-q"]))
+    print("CORE_EXTRA_OK" if rc == 0 else f"CORE_EXTRA_FAIL (rc={rc})")
+    return 0 if rc == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
