@@ -307,24 +307,28 @@ jobs:
           sudo apt-get install -y -qq libportaudio2 libsndfile1
       - name: Ejecutar tests con cobertura
         run: |
-          python -m pytest test_core_units.py test_config_manager.py \
-            test_refactored_modules.py test_config_migration.py \
-            test_adapt_engines.py test_theme_export_utils.py \
+          python -m pytest test_core_extra.py test_core_units.py \
+            test_config_manager.py test_refactored_modules.py \
+            test_config_migration.py test_adapt_engines.py \
+            test_theme_export_utils.py \
             --cov=audioclass_core --cov=config_manager \
             --cov=template_plugins --cov=theme \
             --cov=update_checker --cov=locales/i18n \
             --cov=ai_providers --cov=recording_engine \
             --cov=export_utils --cov=ui_builder \
             --cov-report=term-missing --cov-report=html \
-            --cov-fail-under=38 -v
+            --cov-fail-under=55 -v
           echo "COVERAGE_REPORT_GENERATED"
         # audioclass_core.py (1402 statements, el módulo más grande que estos
         # tests ejercitan de verdad) FALTABA: el total del 86% se calculaba
         # sólo sobre 4 ficheros y el resto de --cov se declaraba sin importarse
         # nunca (module-not-imported), así que el número no representaba nada.
-        # Con el core dentro el total real medido es 41%: el umbral baja a 38
-        # (3 puntos de margen para runners sin tkinter, que saltan los tests de
-        # fuentes). audioclass_v91.py (6391 líneas de GUI) no se mide aquí
+        # Con el core dentro el total medido era 41%; test_core_extra.py cubre
+        # sus ramas duras (RAM, recomendación de motor, DSP, multi-proveedor de
+        # adaptación, Google Docs) y el total sube a 59% (audioclass_core 25%
+        # -> 48%). El umbral queda en 55: 4 puntos de margen para runners sin
+        # tkinter, que saltan los tests de fuentes.
+        # audioclass_v91.py (6391 líneas de GUI) no se mide aquí
         # porque ningún test de este job lo importa; su cobertura son los
         # smoke/E2E de UI que corren en el job "tests", no pytest-cov.
         # test_lang_auto.py NO entra aquí: instala fakes de whisper al
