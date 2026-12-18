@@ -74,7 +74,7 @@ def mic_device_id_for(config):
                         return int(d)
                 except Exception:
                     pass
-            return 0
+            return None
         # Buscar por nombre en los dispositivos disponibles
         if sd is not None:
             try:

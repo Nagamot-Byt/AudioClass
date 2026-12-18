@@ -98,7 +98,10 @@ Categories=Audio;Education;
 StartupWMClass=AudioClass
 EOF
 
-"$PYTHON" - "$PKG/usr/share/icons/hicolor/256x256/apps/audioclass.png" <<'PY'
+if [[ -f "assets/audioclass_icon.png" ]]; then
+  cp "assets/audioclass_icon.png" "$PKG/usr/share/icons/hicolor/256x256/apps/audioclass.png"
+else
+  "$PYTHON" - "$PKG/usr/share/icons/hicolor/256x256/apps/audioclass.png" <<'PY'
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
@@ -113,6 +116,7 @@ except OSError:
 draw.text((128, 126), "AC", font=font, fill="#60a5fa", anchor="mm")
 img.save(out)
 PY
+fi
 
 for doc in LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md GUIA_DE_USO.md; do
   if [[ -f "$doc" ]]; then

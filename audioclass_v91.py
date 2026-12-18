@@ -340,6 +340,8 @@ def _mic_device_id_for(cfg):
     name = str((cfg or {}).get("mic_device") or "").strip()
     if not name:
         return None
+    if name.lower() in ("default", "predeterminado", "predeterminado del sistema"):
+        return None
     try:
         import sounddevice as sd
 
@@ -465,6 +467,43 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
         last_model: str, modelo utilizado en la ultima transcripcion.
     """
 
+    def _set_app_icon(self):
+        """Aplica el icono de la app para barra de tareas/miniatura."""
+        try:
+            base = os.path.dirname(os.path.abspath(__file__))
+            candidates = [
+                os.path.join(base, "assets", "audioclass_icon.png"),
+                os.path.join(base, "AudioClass.AppDir", "AudioClass.png"),
+                os.path.join(base, "AudioClass.png"),
+            ]
+            icon_path = next((p for p in candidates if os.path.exists(p)), None)
+            if not icon_path:
+                return
+            # CTk/Tk usa iconphoto (PNG). Guardar referencia para evitar GC.
+            try:
+                from PIL import Image, ImageTk
+
+                img = Image.open(icon_path)
+                self._app_icon_img = ImageTk.PhotoImage(img)
+                self.iconphoto(True, self._app_icon_img)
+            except Exception:
+                try:
+                    import tkinter as _tk
+
+                    self._app_icon_img = _tk.PhotoImage(file=icon_path)
+                    self.iconphoto(True, self._app_icon_img)
+                except Exception:
+                    pass
+            if sys.platform.startswith("win"):
+                ico = os.path.join(base, "assets", "audioclass_icon.ico")
+                if os.path.exists(ico):
+                    try:
+                        self.iconbitmap(ico)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
     def __init__(self):
         """Metodo interno: init  ."""
         try:
@@ -481,6 +520,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
                 self.configure(bg=C["bg"])
 
             self.title(f"{APP_NAME} v{APP_VER}")
+            self._set_app_icon()
 
             # Sistema de diseño: fuentes (serif/sans/mono) y tema persistente
             self.FH, self.FB, self.FM = _resolve_fonts()
@@ -3096,11 +3136,19 @@ CONSEJOS:
                 if compat.get("needs_resampling") and compat.get("native_sr"):
                     rec_sr = compat["native_sr"]
                     needs_resample = True
+                elif dev_id is not None:
+                    # El dispositivo configurado no abre a 16 kHz: probar default.
+                    dev_id = None
+                    rec_sr = SAMPLE_RATE
+                    needs_resample = False
                 else:
                     dev_id = None
                     rec_sr = SAMPLE_RATE
+                    needs_resample = False
 
         rec_bs = int(rec_sr * CHUNK_DUR)
+        # Estado mutable para que el fallback pueda ajustar resampling.
+        rs = {"sr": rec_sr, "needs": needs_resample}
 
         def cb(indata, frames, ti, status):
             """Metodo interno: cb."""
@@ -3113,39 +3161,41 @@ CONSEJOS:
                 # el audio; los bloques 2-D (CHUNK_SIZE,1) rompian v[-n:]=recent
                 # en _updviz (broadcast error).
                 flat = indata.flatten()
-                if needs_resample and len(flat) > 0:
-                    flat = mt.resample_audio(flat, rec_sr, SAMPLE_RATE)
+                if rs["needs"] and len(flat) > 0:
+                    flat = mt.resample_audio(flat, rs["sr"], SAMPLE_RATE)
                 gain = float((getattr(self, "config", None) or {}).get("mic_gain", 1.0) or 1.0)
                 if gain > 1.0 and len(flat) > 0:
-                    # Noise gate suave: atenua el zumbido de ventiladores o ruido de piso (<0.003) sin cortar la voz
-                    b_rms = float(np.sqrt(np.mean(flat.astype(np.float64) ** 2)))
-                    if b_rms < 0.003:
-                        flat = flat * 0.4
                     flat = np.clip(flat * gain, -1.0, 1.0)
                 with self.buffer_lock:
                     self.buffer.append(flat)
 
-        try:
-            with sd.InputStream(
-                samplerate=rec_sr,
+        def _open_stream(device, sr, bs):
+            return sd.InputStream(
+                samplerate=sr,
                 channels=CHANNELS,
                 dtype=DTYPE,
-                blocksize=rec_bs,
+                blocksize=bs,
                 callback=cb,
-                device=dev_id,
-            ):
+                device=device,
+            )
+
+        try:
+            with _open_stream(dev_id, rec_sr, rec_bs):
                 self.stop_ev.wait()
         except Exception as e:
             if dev_id is not None:
                 try:
-                    with sd.InputStream(
-                        samplerate=rec_sr,
-                        channels=CHANNELS,
-                        dtype=DTYPE,
-                        blocksize=rec_bs,
-                        callback=cb,
-                        device=None,
-                    ):
+                    fb_sr = SAMPLE_RATE
+                    fb_needs = False
+                    try:
+                        sd.check_input_settings(device=None, samplerate=SAMPLE_RATE, channels=CHANNELS)
+                    except Exception:
+                        compat = mt.check_device_compatibility(None, target_sr=SAMPLE_RATE)
+                        if compat.get("needs_resampling") and compat.get("native_sr"):
+                            fb_sr = compat["native_sr"]
+                            fb_needs = True
+                    rs["sr"], rs["needs"] = fb_sr, fb_needs
+                    with _open_stream(None, fb_sr, int(fb_sr * CHUNK_DUR)):
                         self.stop_ev.wait()
                         return
                 except Exception:
