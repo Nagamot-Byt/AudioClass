@@ -470,12 +470,20 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
     def _set_app_icon(self):
         """Aplica el icono de la app para barra de tareas/miniatura."""
         try:
-            base = os.path.dirname(os.path.abspath(__file__))
-            candidates = [
-                os.path.join(base, "assets", "audioclass_icon.png"),
-                os.path.join(base, "AudioClass.AppDir", "AudioClass.png"),
-                os.path.join(base, "AudioClass.png"),
-            ]
+            here = os.path.dirname(os.path.abspath(__file__))
+            bases = [here]
+            if getattr(sys, "frozen", False):
+                meipass = getattr(sys, "_MEIPASS", here)
+                bases.extend([meipass, os.path.dirname(os.path.abspath(sys.executable))])
+            candidates = []
+            for base in bases:
+                candidates.extend(
+                    [
+                        os.path.join(base, "assets", "audioclass_icon.png"),
+                        os.path.join(base, "AudioClass.AppDir", "AudioClass.png"),
+                        os.path.join(base, "AudioClass.png"),
+                    ]
+                )
             icon_path = next((p for p in candidates if os.path.exists(p)), None)
             if not icon_path:
                 return
@@ -495,12 +503,14 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
                 except Exception:
                     pass
             if sys.platform.startswith("win"):
-                ico = os.path.join(base, "assets", "audioclass_icon.ico")
-                if os.path.exists(ico):
-                    try:
-                        self.iconbitmap(ico)
-                    except Exception:
-                        pass
+                for base in bases:
+                    ico = os.path.join(base, "assets", "audioclass_icon.ico")
+                    if os.path.exists(ico):
+                        try:
+                            self.iconbitmap(ico)
+                            break
+                        except Exception:
+                            pass
         except Exception:
             pass
 

@@ -19,6 +19,10 @@ def _assets():
     src = os.path.join("assets", "audioclass_theme.json")
     if os.path.exists(src):
         datas.append((src, "assets"))
+    for f in ("audioclass_icon.png", "audioclass_icon.ico"):
+        src = os.path.join("assets", f)
+        if os.path.exists(src):
+            datas.append((src, "assets"))
     src = os.path.join("models", "tiny.pt")
     if os.path.exists(src):
         datas.append((src, "models"))
@@ -184,6 +188,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=os.path.join('assets','audioclass_icon.ico'),
 )
 
 coll = COLLECT(
