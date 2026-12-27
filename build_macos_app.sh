@@ -6,7 +6,7 @@
 #
 # Requisitos:
 #   brew install python@3.12 portaudio
-#   pip install -r requirements_v91.txt pyinstaller
+#   pip install --break-system-packages -r requirements_v91.txt pyinstaller
 #
 set -euo pipefail
 
@@ -16,7 +16,7 @@ PY="$(command -v python3 || command -v python)"
 echo "Python: $PY ($($PY --version 2>&1))"
 
 # Dependencias
-$PY -m pip install --quiet -r requirements_v91.txt pyinstaller
+$PY -m pip install --break-system-packages --quiet -r requirements_v91.txt pyinstaller
 
 # Modelos
 if [ ! -f models/tiny.pt ]; then

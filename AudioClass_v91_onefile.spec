@@ -73,7 +73,6 @@ a = Analysis(
     binaries=collect_dynamic_libs('sherpa_onnx') if 'sherpa_onnx' in sys.modules or os.path.exists('/usr') else [],
     datas=_assets(),
     hiddenimports=[
-        'scipy.special._cdflib',
         'scipy.special.cython_special',
         'noisereduce',
         'sounddevice',
@@ -212,5 +211,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=os.path.join('assets','audioclass_icon.ico'),
+    icon=os.path.join('assets','audioclass_icon.ico') if sys.platform.startswith(('win', 'darwin')) else None,
 )

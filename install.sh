@@ -60,7 +60,7 @@ install_system_deps() {
                 xvfb \
                 libportaudio2 \
                 libsndfile1 \
-                libgl1-mesa-glx \
+                libgl1 libglx-mesa0 \
                 libglib2.0-0 \
                 pulseaudio \
                 libpulse0
@@ -179,7 +179,7 @@ create_venv() {
     fi
 
     VENV_PY="$VENV_DIR/bin/python"
-    "$VENV_PY" -m pip install --upgrade pip --quiet
+    "$VENV_PY" -m pip install --break-system-packages --upgrade pip --quiet
 }
 
 install_python_deps() {
@@ -187,12 +187,12 @@ install_python_deps() {
 
     # PyTorch CPU primero (ligero, sin GPU)
     echo -e "  ${BLUE}Paso 1/2: PyTorch CPU (ligero)...${NC}"
-    "$VENV_PY" -m pip install torch --index-url https://download.pytorch.org/whl/cpu --quiet 2>/dev/null || \
+    "$VENV_PY" -m pip install --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu --quiet 2>/dev/null || \
         warn "No se pudo instalar PyTorch CPU, se usará el estándar"
 
     # Resto de dependencias
     echo -e "  ${BLUE}Paso 2/2: Whisper, Gemini, interfaz...${NC}"
-    "$VENV_PY" -m pip install -r requirements_v91.txt --quiet
+    "$VENV_PY" -m pip install --break-system-packages -r requirements_v91.txt --quiet
 
     log "Librerías instaladas"
 }

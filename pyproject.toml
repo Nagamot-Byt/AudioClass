@@ -81,8 +81,15 @@ py-modules = [
 [tool.pytest.ini_options]
 testpaths = ["."]
 python_files = ["test_*.py"]
-norecursedirs = ["backup_*", "dist*", "build*", ".venv", "venv", ".git"]
+norecursedirs = ["backup_*", "dist*", "build*", ".venv", "venv", ".git", "__pycache__"]
 addopts = "-v --tb=short"
+markers = [
+    "unit: tests unitarios rápidos (sin GUI ni modelos reales)",
+    "integration: tests de integración entre módulos",
+    "e2e: tests end-to-end (GUI, modelos reales, exe checks)",
+    "slow: tests lentos (>5s o requieren modelo real)",
+    "gui: tests que requieren tkinter/ctk",
+]
 
 # ── Ruff (linter + formatter) ───────────────────────────────────────────────
 [tool.ruff]

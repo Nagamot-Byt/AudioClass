@@ -25,6 +25,7 @@ import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 
+from audioclass_version import APP_NAME, APP_VER
 from transcription_engines import TranscriptionBackend
 
 warnings.filterwarnings("ignore")
@@ -165,8 +166,7 @@ def recommend_transcription_engine() -> dict:
 
 
 # ─── CONSTANTES DE AUDIO (fuente unica; v91 tambien las define identicas) ────
-APP_NAME = "AudioClass"
-APP_VER = "9.2 Académica"
+# APP_NAME y APP_VER importados de audioclass_version.py (fuente única).
 SAMPLE_RATE = 16000
 CHANNELS = 1
 DTYPE = np.float32

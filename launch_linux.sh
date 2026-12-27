@@ -199,13 +199,13 @@ else
     if [ -f "$REQ_FILE" ]; then
         info "Instalando dependencias desde requirements_v91.txt..."
         info "(Esto puede tardar 2-5 minutos la primera vez)"
-        pip install --upgrade pip --quiet 2>/dev/null
-        pip install -r "$REQ_FILE" --quiet 2>&1 | tail -3
+        pip install --break-system-packages --upgrade pip --quiet 2>/dev/null
+        pip install --break-system-packages -r "$REQ_FILE" --quiet 2>&1 | tail -3
         ok "Dependencias Python instaladas"
     else
         warn "requirements_v91.txt no encontrado, instalando deps basicas..."
-        pip install --upgrade pip --quiet 2>/dev/null
-        pip install customtkinter numpy scipy sounddevice noisereduce \
+        pip install --break-system-packages --upgrade pip --quiet 2>/dev/null
+        pip install --break-system-packages customtkinter numpy scipy sounddevice noisereduce \
                     fpdf2 matplotlib requests --quiet 2>&1 | tail -3
         ok "Dependencias basicas instaladas"
     fi

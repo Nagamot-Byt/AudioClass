@@ -270,6 +270,29 @@ class TestUIBuilderIntegration:
         assert ui_builder.__doc__ is not None
         assert "ui_builder" in ui_builder.__doc__
 
+    def test_paleta_activa_compartida_con_theme(self):
+        """ui_builder debe leer la MISMA paleta mutable que la app (theme.C):
+        _apply_palette() hace C.clear(); C.update(...) al cambiar de tema."""
+        import theme
+        import ui_builder
+
+        assert ui_builder.C is theme.C
+        theme.C.clear()
+        theme.C.update(theme.PALETTES["light"])
+        try:
+            assert ui_builder.C["bg"] == theme.PALETTES["light"]["bg"]
+        finally:
+            theme.C.clear()
+            theme.C.update(theme.PALETTES["dark"])
+
+    def test_app_reexporta_la_paleta_de_theme(self):
+        """audioclass_v91.C debe ser el mismo diccionario que theme.C."""
+        import audioclass_v91
+        import theme
+
+        assert audioclass_v91.C is theme.C
+        assert audioclass_v91.PALETTES is theme.PALETTES
+
 
 if __name__ == "__main__":
     import sys

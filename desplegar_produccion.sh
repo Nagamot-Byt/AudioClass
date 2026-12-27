@@ -171,7 +171,7 @@ else
     echo; log "RESULTADO: FALLA — $FAIL fallo(s)"
     exit 1
 fi
-"$PY" -c "import PyInstaller" >/dev/null 2>&1 && ok "PyInstaller instalado" || { fail "PyInstaller no instalado (pip install pyinstaller)"; }
+"$PY" -c "import PyInstaller" >/dev/null 2>&1 && ok "PyInstaller instalado" || { fail "PyInstaller no instalado (pip install --break-system-packages pyinstaller)"; }
 for f in "$SPEC" "assets/audioclass_theme.json" "models/tiny.pt" "models_ct2/tiny/model.bin" "models_ct2/base/model.bin" "$AUDIO_TEST"; do
     [ -f "$f" ] && ok "asset presente: $f" || { fail "falta asset: $f"; }
 done

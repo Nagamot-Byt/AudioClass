@@ -55,22 +55,19 @@ except ImportError:
 if TYPE_CHECKING:
     from audioclass_v91 import App
 
-# Alias de la paleta global para este modulo
-try:
-    from audioclass_v91 import PALETTES, C, GeminiAdaptationEngine, _btn_text_color, _gdocs_importable
-except ImportError:
-    C = {}
-    PALETTES = {}
-
-    def _btn_text_color(bg):
-        return "#FFFFFF"
-
-    class GeminiAdaptationEngine:
-        TEMPLATES = {}
-
-    def _gdocs_importable():
-        return False
-
+# Alias de la paleta global para este modulo.
+# Importados de theme.py para evitar el import circular con audioclass_v91.
+# C es el diccionario compartido (theme.C == audioclass_v91.C): la app lo
+# muta al cambiar de tema y aqui se lee siempre el color vigente.
+from audioclass_core import GeminiAdaptationEngine
+from theme import (
+    PALETTES,
+    C,
+    _gdocs_importable,
+)
+from theme import (
+    btn_text_color as _btn_text_color,
+)
 
 # Plugin system for custom templates
 try:

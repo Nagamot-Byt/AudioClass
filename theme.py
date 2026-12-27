@@ -53,6 +53,13 @@ PALETTES = {
 }
 
 
+# Paleta activa compartida por audioclass_v91 y ui_builder. Debe ser UN solo
+# diccionario mutable: la app lo actualiza en caliente (_apply_palette hace
+# C.clear(); C.update(...)) y los widgets de ui_builder leen siempre el color
+# del tema vigente. Definirlo aqui rompe el import circular con audioclass_v91.
+C = PALETTES["dark"].copy()
+
+
 def relative_luminance(hexc):
     """Luminancia relativa WCAG de un color hex."""
     hexc = str(hexc).lstrip("#")
@@ -286,3 +293,27 @@ def stop_theme_watcher():
         except Exception:
             pass
         _system_theme_listener = None
+
+
+# ── Re-exports para ui_builder (evita import circular con audioclass_v91) ──
+# ui_builder importaba PALETTES, C, _btn_text_color de audioclass_v91, creando
+# un import circular (audioclass_v91 → ui_builder → audioclass_v91).
+# Ahora PALETTES, C, btn_text_color y _gdocs_importable viven en theme.py.
+
+_GDOCS_IMPORTABLE = None
+
+
+def _gdocs_importable():
+    """True si google-auth-oauthlib + googleapiclient estan instalados.
+    Lazy + cache para no pagar el import al arrancar."""
+    global _GDOCS_IMPORTABLE
+    if _GDOCS_IMPORTABLE is None:
+        try:
+            import google.oauth2.credentials
+            import google_auth_oauthlib
+            import googleapiclient
+
+            _GDOCS_IMPORTABLE = True
+        except Exception:
+            _GDOCS_IMPORTABLE = False
+    return _GDOCS_IMPORTABLE

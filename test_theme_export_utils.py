@@ -319,6 +319,111 @@ def test_export_anki_sin_contenido_solo_cabecera():
     ]
 
 
+# ── export_utils: pdf_safe_text / secciones inline ────────────────────────
+
+
+def test_pdf_safe_text_conserva_acentos_y_traduce_simbolos():
+    resultado = export_utils.pdf_safe_text("Física — → ├ └ “hola” …", full_unicode=False)
+    assert resultado == 'Física - -> | ` "hola" ...'
+    assert export_utils.pdf_safe_text("Física —", full_unicode=True) == "Física —"
+
+
+def test_parse_adapt_sections_inline_con_espacio_antes_de_dos_puntos():
+    assert export_utils.parse_adapt_sections("Tesis Central : texto") == [("Tesis Central", "texto")]
+
+
+# ── export_utils: study data ──────────────────────────────────────────────
+
+
+def test_extract_study_data_cards_quiz_y_glosario():
+    texto = "Concepto: una definición clara y larga\n¿Qué es la entropía?\nUna medida del desorden."
+    datos = export_utils.extract_study_data(texto)
+    assert ("Concepto", "una definición clara y larga") in datos["glossary"]
+    assert ("¿Qué es la entropía?", "Una medida del desorden.") in datos["quiz"]
+    assert len(datos["cards"]) >= 2
+
+
+def test_extract_study_data_sin_marcas_usa_conceptos():
+    datos = export_utils.extract_study_data("Una línea suficientemente larga para ser un concepto")
+    assert len(datos["cards"]) == 1
+    assert datos["quiz"] == []
+    assert datos["glossary"] == []
+
+
+@pytest.mark.parametrize(
+    ("titulo", "pestana"),
+    [
+        ("Tarjetas de Repaso", "Tarjetas"),
+        ("Preguntas de Examen", "Quiz"),
+        ("Glosario", "Glosario"),
+        ("Resumen", "Apuntes"),
+    ],
+)
+def test_select_study_tab(titulo, pestana):
+    assert export_utils.select_study_tab(titulo) == pestana
+
+
+# ── export_utils: ExportManager ───────────────────────────────────────────
+
+
+def _mgr(tmp_path, **kw):
+    return export_utils.ExportManager(
+        last_text="Hola, esta es una prueba de transcripción.",
+        last_segments=[{"start": 0.0, "end": 5.0, "text": "Hola mundo."}],
+        adapt_text="**Resumen Ejecutivo:** La clase trata de física.",
+        subject="Física I",
+        model="base",
+        **kw,
+    )
+
+
+def test_export_manager_versionea_por_defecto_con_la_fuente_unica(tmp_path):
+    from audioclass_version import VERSION
+
+    assert _mgr(tmp_path).app_ver == VERSION
+
+
+def test_export_manager_export_markdown_escribe_archivo(tmp_path):
+    destino = tmp_path / "clase.md"
+    contenido = _mgr(tmp_path).export_markdown(str(destino))
+    assert destino.is_file()
+    assert contenido == destino.read_text(encoding="utf-8")
+    assert "Resumen Ejecutivo" in contenido
+
+
+def test_export_manager_export_anki_escribe_archivo(tmp_path):
+    destino = tmp_path / "anki.txt"
+    contenido = _mgr(tmp_path).export_anki(str(destino))
+    assert destino.is_file()
+    assert contenido == destino.read_text(encoding="utf-8")
+    assert "#separator:tab" in contenido
+
+
+def test_export_manager_export_docx_escribe_zip_valido(tmp_path):
+    import zipfile
+
+    destino = tmp_path / "clase.docx"
+    _mgr(tmp_path).export_docx(str(destino), include_report=True)
+    with zipfile.ZipFile(destino) as z:
+        assert set(z.namelist()) == {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
+        doc = z.read("word/document.xml").decode("utf-8")
+    assert "Resumen Ejecutivo" in doc
+    assert "Hola mundo." in doc
+
+
+def test_export_manager_export_pdf_escribe_archivo(tmp_path):
+    pytest.importorskip("fpdf")
+    destino = tmp_path / "clase.pdf"
+    _mgr(tmp_path).export_pdf(str(destino))
+    assert destino.is_file()
+    assert destino.read_bytes().startswith(b"%PDF")
+
+
+def test_export_manager_export_google_docs_sin_credenciales_devuelve_error(tmp_path):
+    res = _mgr(tmp_path).export_google_docs("")
+    assert "error" in res
+
+
 # ── theme: paletas y contraste ────────────────────────────────────────────
 
 

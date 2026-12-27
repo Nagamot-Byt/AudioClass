@@ -66,8 +66,8 @@ fi
 
 # Instalar dependencias Python
 echo "[3/4] Instalando dependencias (puede tardar 2-5 min)..."
-pip install --upgrade pip --quiet
-pip install -r requirements_v91.txt --quiet
+pip install --break-system-packages --upgrade pip --quiet
+pip install --break-system-packages -r requirements_v91.txt --quiet
 echo "      Dependencias instaladas."
 
 # Lanzar la app

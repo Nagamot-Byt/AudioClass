@@ -47,6 +47,8 @@ SPECS = {
 # Assets necesarios
 REQUIRED_ASSETS = [
     "assets/audioclass_theme.json",
+    "assets/audioclass_icon.png",
+    "assets/audioclass_icon.ico",
     "assets/DejaVuSans.ttf",
     "assets/DejaVuSans-Bold.ttf",
 ]
@@ -346,20 +348,18 @@ def build_linux_appimage():
 Name=AudioClass
 Comment=Graba, transcribe y exporta clases universitarias con IA
 Exec=AudioClass
-Icon=AudioClass
+Icon=audioclass
 Terminal=false
 Type=Application
 Categories=Audio;Education;
 """
-    (appdir / "AudioClass.desktop").write_text(desktop, encoding="utf-8")
-    (appdir / "usr" / "share" / "applications" / "AudioClass.desktop").write_text(desktop, encoding="utf-8")
+    (appdir / "audioclass.desktop").write_text(desktop, encoding="utf-8")
+    (appdir / "usr" / "share" / "applications" / "audioclass.desktop").write_text(desktop, encoding="utf-8")
 
-    # Icono SVG
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="8" fill="#0F172A"/><text x="32" y="44" text-anchor="middle" font-size="32" font-weight="bold" fill="#60A5FA">AC</text></svg>'
-    (appdir / "AudioClass.svg").write_text(svg, encoding="utf-8")
-    (appdir / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps" / "AudioClass.svg").write_text(
-        svg, encoding="utf-8"
-    )
+    icon_src = ROOT / "assets" / "audioclass_icon.png"
+    if icon_src.exists():
+        shutil.copy2(icon_src, appdir / "audioclass.png")
+        shutil.copy2(icon_src, appdir / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps" / "audioclass.png")
 
     # Docs legales
     for doc in DOCS:

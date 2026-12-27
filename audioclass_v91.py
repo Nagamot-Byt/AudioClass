@@ -123,14 +123,22 @@ warnings.filterwarnings("ignore")
 # ═══════════════════════════════════════════════════════════════════════════════
 # CONFIGURACIÓN GLOBAL Y PERSISTENTE
 # ═══════════════════════════════════════════════════════════════════════════════
-APP_NAME = "AudioClass"
-APP_VER = "9.2 Académica"
-SAMPLE_RATE = 16000
-CHANNELS = 1
-DTYPE = np.float32
-CHUNK_DUR = 0.1  # 100 ms por bloque: reduce desbordamientos (estatica/cortes)
-CHUNK_SIZE = int(SAMPLE_RATE * CHUNK_DUR)
-VISUAL_SAMPLES = int(SAMPLE_RATE * 2.0)
+# APP_NAME, APP_VER, SAMPLE_RATE, CHANNELS, DTYPE, CHUNK_DUR, CHUNK_SIZE,
+# VISUAL_SAMPLES, get_output_dir, OUTPUT_DIR — fuente única en audioclass_core.
+# Se re-exportan aquí solo para compatibilidad con código existente/tests.
+from audioclass_core import (
+    APP_NAME,
+    APP_VER,
+    CHANNELS,
+    CHUNK_DUR,
+    CHUNK_SIZE,
+    DTYPE,
+    SAMPLE_RATE,
+    VISUAL_SAMPLES,
+    get_output_dir,
+)
+
+# Constantes específicas de audioclass_v91 (no en audioclass_core).
 # Pre-check de microfono antes de grabar: mide ~1.5 s de entrada y, si el p90
 # del RMS queda bajo el umbral (calibrado con optimizar_mic.py: SILENCIO < 0.005,
 # DEBIL < 0.03, voz real >= 0.03), muestra una advertencia visible pidiendo
@@ -138,8 +146,7 @@ VISUAL_SAMPLES = int(SAMPLE_RATE * 2.0)
 MIC_PROBE_SECONDS = 1.5
 MIC_PROBE_P90_MIN = 0.01
 
-from audioclass_core import get_output_dir
-
+# OUTPUT_DIR desde audioclass_core (fuente única).
 OUTPUT_DIR = get_output_dir()
 
 
@@ -169,9 +176,6 @@ from config_manager import (
     DEFAULT_CONFIG,
 )
 from config_manager import (
-    OUTPUT_DIR as _CM_OUTPUT_DIR,
-)
-from config_manager import (
     get_colab_model as _get_colab_model,
 )
 from config_manager import (
@@ -184,8 +188,8 @@ from config_manager import (
     set_colab_model as _set_colab_model,
 )
 
-# OUTPUT_DIR/CONFIG_PATH de este namespace (tests overridean ac.CONFIG_PATH).
-OUTPUT_DIR = _CM_OUTPUT_DIR
+# CONFIG_PATH de este namespace (tests overridean ac.CONFIG_PATH).
+# OUTPUT_DIR ya se importó desde audioclass_core arriba (fuente única).
 CONFIG_PATH = os.path.join(OUTPUT_DIR, "audioclass_config.json")
 
 
@@ -200,8 +204,18 @@ def save_config(cfg, path=None):
 
 
 # ── Tema y colores (extraidos a theme.py) ───────────────────────────────
+# C es la paleta activa compartida con ui_builder (theme.C): _apply_palette()
+# hace C.clear(); C.update(...) y ambos modulos leen el color vigente.
+# ── Modulos extraidos ──────────────────────────────────────────────────
+from config_dialog import ConfigDialogMixin
+from export_utils import WIZARD_GUIDE_TEXT, ExportManager
+from services.mic_service import MicService, MicTestMixin
+from services.recording_service import RecordingMixin, RecordingService
+from services.update_service import UpdateDialogMixin, UpdateService
 from theme import (
     PALETTES,
+    C,
+    _gdocs_importable,
 )
 from theme import (
     btn_text_color as _btn_text_color,
@@ -209,14 +223,6 @@ from theme import (
 from theme import (
     resolve_fonts as _resolve_fonts,
 )
-
-C = PALETTES["dark"].copy()
-
-# ── Modulos extraidos ──────────────────────────────────────────────────
-from config_dialog import ConfigDialogMixin
-from services.mic_service import MicService, MicTestMixin
-from services.recording_service import RecordingMixin, RecordingService
-from services.update_service import UpdateDialogMixin, UpdateService
 from toast_ui import ToastMixin
 
 try:
@@ -279,41 +285,12 @@ except ImportError:
 # UI PRINCIPAL — AudioClass v9.1 (continuación)
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Simbolos tipograficos comunes -> sustituto ASCII. Solo se aplican como
-# compatibilidad cuando NO hay fuente Unicode (con DejaVu no hacen falta).
-_PDF_FALLBACK_CHARS = {
-    "—": "-",
-    "–": "-",
-    "…": "...",
-    "•": "-",
-    "\u2192": "->",
-    "├": "|",
-    "└": "`",
-    "“": '"',
-    "”": '"',
-    "‘": "'",
-    "’": "'",
-}
-
-_GDOCS_IMPORTABLE = None
+# _PDF_FALLBACK_CHARS vive en export_utils (_PDF_SYMBOL_FALLBACK): la tabla
+# duplicada de audioclass_v91 se elimino al delegar _pdf_fallback_text.
 
 
-def _gdocs_importable():
-    """True si google-auth-oauthlib + googleapiclient estan instalados
-    (necesarios para exportar a Google Docs). En el exe de distribucion NO
-    viajan por defecto: el boton se desactiva con mensaje claro en lugar de
-    fallar al pulsarlo. Lazy + cache para no pagar el import al arrancar."""
-    global _GDOCS_IMPORTABLE
-    if _GDOCS_IMPORTABLE is None:
-        try:
-            import google.oauth2.credentials
-            import google_auth_oauthlib
-            import googleapiclient
-
-            _GDOCS_IMPORTABLE = True
-        except Exception:
-            _GDOCS_IMPORTABLE = False
-    return _GDOCS_IMPORTABLE
+# _gdocs_importable — importado desde theme.py (evita duplicar la logica y
+# el import circular con ui_builder)
 
 
 def _input_devices():
@@ -654,6 +631,23 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             # Iniciar watcher de tema si está en modo auto
             if self.config.get("theme") == "auto":
                 self._start_theme_watcher()
+
+            # Handler SIGTERM: cierre limpio si el proceso recibe terminate
+            # (crash recovery, systemd, kill manual). Delega a _close() en el
+            # hilo principal de Tk para no corromper widgets.
+            try:
+                import signal as _signal
+
+                def _on_sigterm(signum, frame):
+                    """Metodo interno: on sigterm."""
+                    try:
+                        self.after(0, self._close)
+                    except Exception:
+                        pass  # Si la ventana ya no existe, _close no hara nada
+
+                _signal.signal(_signal.SIGTERM, _on_sigterm)
+            except (ImportError, AttributeError, OSError):
+                pass
 
             self._poll()
             self._check_for_updates_async()
@@ -1674,56 +1668,7 @@ class App(ToastMixin, UpdateDialogMixin, ConfigDialogMixin, MicTestMixin, Record
             box = scrolledtext.ScrolledText(top, wrap=ctk.WORD, font=(self.FB, 12), bg=C["bg"], fg=C["text"])
         box.pack(fill="both", expand=True, padx=18, pady=(18, 8))
 
-        guia = """¿CÓMO USAR AUDIOCLASS? (sin saber de computadoras)
-
-AudioClass hace 3 cosas por ti:
-1. GRABA tu clase con el micrófono.
-2. TRANSCRIBE lo que dijo el profesor (convierte la voz en texto).
-3. ANALIZA el texto con inteligencia artificial (resúmenes, guías, exámenes).
-
-──────────────────────────────────────────────
-PASO 1 — GRABA TU CLASE
-──────────────────────────────────────────────
-• Pulsa el botón rojo "Grabar mi clase".
-• Mantén silencio los primeros segundos (así la app aprende el ruido del aula).
-• Cuando termines, pulsa "Detener".
-• La app mejora el audio automáticamente (quita ruido y silencios).
-
-──────────────────────────────────────────────
-PASO 2 — TRANSCRIBE (la voz se vuelve texto)
-──────────────────────────────────────────────
-• Pulsa "Transcribir" y espera.
-• El texto aparecerá en la pantalla.
-• Si quieres que cada frase lleve su hora, pulsa "Con tiempos".
-• Modo local = rápido y sin internet. Modo cloud = más preciso.
-
-──────────────────────────────────────────────
-PASO 3 — ANALIZA CON INTELIGENCIA ARTIFICIAL
-──────────────────────────────────────────────
-• Pulsa "Análisis Académico Profundo": obtienes resumen, tesis,
-  ideas principales, datos importantes y registro de lo filtrado.
-• Otras opciones: Resumen, Guía de estudio, Tarjetas,
-  Preguntas de examen, Mapa conceptual, Texto limpio, Cronología.
-• Esto usa Gemini (necesita tu API Key, gratuita en aistudio.google.com/app/apikey).
-
-──────────────────────────────────────────────
-PASO 4 — GUARDA O COMPARTE
-──────────────────────────────────────────────
-• "Guardar PDF" crea un archivo PDF de tu transcripción.
-• "Google Docs" crea un documento en tu Google Drive.
-• Todo se guarda solo en tu carpeta: ~/AudioClass_Recordings
-
-──────────────────────────────────────────────
-MODO FÁCIL (recomendado)
-──────────────────────────────────────────────
-• Activa el interruptor verde "MODO FÁCIL" arriba.
-• Grabas -> Detienes -> la app hace TODO sola (procesa, transcribe y analiza).
-
-CONSEJOS:
-• La primera vez, Whisper descarga un modelo pequeño (tardará unos minutos).
-• Puedes cambiar perfil de audio, modelo y más en "Configuración".
-• Si algo falla, pulsa "Cancelar" y vuelve a intentarlo.
-"""
+        guia = WIZARD_GUIDE_TEXT
         box.insert("1.0", guia)
         self._guide_top = top
         self._guide_box = box
@@ -4162,37 +4107,16 @@ CONSEJOS:
                 child.destroy()
 
     def _update_study_hub(self, text: str, title: str = ""):
-        """Actualiza las pestañas de aprendizaje interactivas (Tarjetas, Quiz, Glosario)."""
+        """Actualiza las pestañas de aprendizaje interactivas (Tarjetas, Quiz, Glosario).
+        Delega el parseo de texto a export_utils.extract_study_data (testable sin GUI)."""
         if not hasattr(self, "study_tabs"):
             return
-        cards: list[tuple[str, str]] = []
-        quiz_items: list[tuple[str, str]] = []
-        glossary_items: list[tuple[str, str]] = []
+        from export_utils import extract_study_data, select_study_tab
 
-        lines = [line.strip() for line in text.split("\n") if line.strip()]
-        for idx, line in enumerate(lines):
-            # Preguntas de examen o autoevaluacion
-            if line.startswith("¿") or line.endswith("?") or line.lower().startswith("pregunta"):
-                ans = (
-                    lines[idx + 1]
-                    if idx + 1 < len(lines) and not lines[idx + 1].endswith("?")
-                    else "Revisa la sección de apuntes para profundizar."
-                )
-                quiz_items.append((line, ans))
-                cards.append((line, ans))
-            # Glosario o conceptos clave con formato Termino: definicion
-            elif ":" in line and not line.startswith("http"):
-                parts = line.split(":", 1)
-                term = parts[0].strip(" *#-•1234567890.)")
-                defn = parts[1].strip()
-                if 2 <= len(term) <= 60 and len(defn) > 5:
-                    glossary_items.append((term, defn))
-                    cards.append((f"¿Qué es {term}?", defn))
-
-        if not cards and len(lines) > 0:
-            for i, p in enumerate(lines[:8]):
-                if len(p) > 25:
-                    cards.append((f"Concepto #{i + 1}", p))
+        data = extract_study_data(text)
+        cards = data["cards"]
+        quiz_items = data["quiz"]
+        glossary_items = data["glossary"]
 
         self._study_cards = cards
         self._study_quiz = quiz_items
@@ -4205,15 +4129,7 @@ CONSEJOS:
 
         # Seleccion automatica de pestaña segun plantilla
         try:
-            t_low = title.lower()
-            if "tarjeta" in t_low or "anki" in t_low:
-                self.study_tabs.set("Tarjetas")
-            elif "examen" in t_low or "quiz" in t_low or "pregunta" in t_low:
-                self.study_tabs.set("Quiz")
-            elif "glosario" in t_low or "termin" in t_low:
-                self.study_tabs.set("Glosario")
-            else:
-                self.study_tabs.set("Apuntes")
+            self.study_tabs.set(select_study_tab(title))
         except Exception:
             pass
 
@@ -4348,130 +4264,6 @@ CONSEJOS:
         except Exception as e:
             self._msg("error", "Error", str(e))
 
-    def _pdf_unicode_font(self, pdf):
-        """Registra una fuente Unicode para los PDFs y devuelve
-        (ttf_ok, full_unicode, hay_negrita).
-
-        - DejaVu (assets/): cobertura Unicode completa (acentos, ->, ├, └, …)
-          -> full_unicode=True: el texto se pasa tal cual.
-        - Fuente del sistema (Windows): cubre acentos pero NO simbolos como
-          -> o ├ └ -> full_unicode=False: el texto se sanitiza antes.
-        - Sin fuente: fuente core "Arial" latin-1 (compatibilidad)."""
-        # Rutas candidatas para assets/: junto al script (desarrollo), dentro
-        # del bundle de PyInstaller (sys._MEIPASS) y junto al .exe (onedir).
-        here = os.path.dirname(os.path.abspath(__file__))
-        bases = [here]
-        if getattr(sys, "frozen", False):
-            bases.append(getattr(sys, "_MEIPASS", here))
-            bases.append(os.path.dirname(os.path.abspath(sys.executable)))
-        for rel, bold_rel in (
-            ("assets/DejaVuSans.ttf", "assets/DejaVuSans-Bold.ttf"),
-            ("assets/fonts/DejaVuSans.ttf", "assets/fonts/DejaVuSans-Bold.ttf"),
-        ):
-            for base in bases:
-                p = os.path.join(base, rel)
-                if not os.path.exists(p):
-                    continue
-                try:
-                    pdf.add_font("Uni", "", p)
-                    pb = os.path.join(base, bold_rel)
-                    has_bold = os.path.exists(pb)
-                    if has_bold:
-                        pdf.add_font("Uni", "B", pb)
-                    return True, True, has_bold
-                except Exception:
-                    continue
-        if sys.platform == "win32":
-            windir = os.environ.get("WINDIR", r"C:\Windows")
-            for n, bn in (
-                ("segoeui.ttf", "segoeuib.ttf"),
-                ("calibri.ttf", "calibrib.ttf"),
-                ("arial.ttf", "arialbd.ttf"),
-                ("times.ttf", "timesbd.ttf"),
-                ("georgia.ttf", "georgiab.ttf"),
-                ("verdana.ttf", "verdanab.ttf"),
-            ):
-                p = os.path.join(windir, "Fonts", n)
-                if not os.path.exists(p):
-                    continue
-                try:
-                    pdf.add_font("Uni", "", p)
-                    pb = os.path.join(windir, "Fonts", bn)
-                    has_bold = os.path.exists(pb)
-                    if has_bold:
-                        pdf.add_font("Uni", "B", pb)
-                    return True, False, has_bold
-                except Exception:
-                    continue
-        return False, False, True
-
-    def _pdf_fallback_text(self, t):
-        """Prepara el texto para la fuente core latin-1 (sin fuente Unicode):
-        sustituye los simbolos tipograficos por ASCII y descarta el resto."""
-        for k, v in _PDF_FALLBACK_CHARS.items():
-            t = t.replace(k, v)
-        return t.encode("latin-1", "replace").decode("latin-1")
-
-    def _fmt_ts(self, sec):
-        """Segundos -> mm:ss para timestamps de exportacion."""
-        sec = int(sec or 0)
-        m, s = divmod(sec, 60)
-        return f"{m:02d}:{s:02d}"
-
-    def _export_lines(self, max_len=90):
-        """Devuelve (has_ts, lines) para exportar: lineas numeradas con su
-        timestamp. Si hay segmentos (transcripcion 'Con tiempos') cada linea
-        lleva [mm:ss - mm:ss]; si no, el texto se parte en lineas numeradas
-        (has_ts=False)."""
-        segs = getattr(self, "last_segments", []) or []
-        lines = []
-        if segs:
-            for s in segs:
-                txt = str(s.get("text", "") or "").strip()
-                if txt:
-                    lines.append((s.get("start", 0), s.get("end", 0), txt))
-            if lines:
-                return True, lines
-        # Sin timestamps: partir el texto en lineas numeradas
-        t = (self.last_text or "").replace("\r", "").strip()
-        for para in t.split("\n"):
-            para = para.strip()
-            if not para:
-                continue
-            while len(para) > max_len:
-                cut = para.rfind(" ", 0, max_len)
-                if cut < 20:
-                    cut = max_len
-                lines.append((None, None, para[:cut]))
-                para = para[cut:].strip()
-            if para:
-                lines.append((None, None, para))
-        if not lines:
-            lines = [(None, None, t)]
-        return False, lines
-
-    def _pdf_badge(self, pdf, fam, tit_style, full_unicode):
-        """Insignia verde '[OK] Revisado por IA' (bloque redondeado, texto
-        blanco) centrada en la pagina. Con fuente latin-1 cae al texto plano."""
-        try:
-            label = "Revisado por IA" if full_unicode else "Revisado por IA"
-            pdf.set_font(fam, tit_style, 10)
-            bw = pdf.get_string_width(label) + 12
-            bx = (210 - bw) / 2
-            by = pdf.get_y()
-            pdf.set_fill_color(59, 130, 246)  # azul acento (paleta activa)
-            try:
-                pdf.rect(bx, by, bw, 8, style="F", round_corners=True, corner_radius=4)
-            except Exception:
-                pdf.rect(bx, by, bw, 8, style="F")
-            pdf.set_xy(bx, by + 1)
-            pdf.set_text_color(255, 255, 255)
-            pdf.cell(bw, 6, label, align="C")
-            pdf.set_xy(10, by + 10)
-            pdf.set_text_color(30, 30, 30)
-        except Exception:
-            pass
-
     def _pdf(self):
         """Exporta la transcripcion como PDF."""
         if not self.last_text:
@@ -4509,146 +4301,41 @@ CONSEJOS:
             self._msg("error", "Path no valido", str(ve))
             return
         try:
-            pdf = FPDF()
-            # Fuente Unicode (DejaVu de assets/ o fuente del sistema) para que
-            # los acentos y simbolos no salgan como '?'.
-            ttf_ok, full_unicode, has_bold = False, False, True
-            try:
-                ttf_ok, full_unicode, has_bold = self._pdf_unicode_font(pdf)
-            except Exception:
-                ttf_ok, full_unicode, has_bold = False, False, True
-            fam = "Uni" if ttf_ok else "Arial"
-            tit_style = "B" if has_bold else ""
-            has_ts, lines = self._export_lines()
-            model = getattr(self, "last_model", "Whisper")
-            pdf.add_page()
-            pdf.set_auto_page_break(auto=True, margin=15)
-            pdf.set_font(fam, tit_style, 16)
-            # Con fuente latin-1 (sin Unicode) el titulo con acento saldria '?'
-            titulo = "Transcripción de Clase" if full_unicode else "Transcripcion de Clase"
-            pdf.cell(0, 10, titulo, ln=True, align="C")
-            pdf.ln(4)
-            pdf.set_font(fam, "", 10)
-            pdf.set_text_color(80, 80, 80)
-            pdf.cell(0, 6, f"Fecha: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", ln=True)
-            pdf.cell(0, 6, f"Modelo: {model}", ln=True)
-            pdf.cell(0, 6, "Transcripción automática — puede contener errores. No constituye acta oficial.", ln=True)
-            pdf.ln(4)
-            # Insignia 'Revisado por IA'
-            self._pdf_badge(pdf, fam, tit_style, full_unicode)
-            pdf.set_draw_color(200, 200, 200)
-            pdf.line(10, pdf.get_y(), 200, pdf.get_y())
-            pdf.ln(6)
-            # Cuerpo: numeracion de lineas + timestamps en gris, texto en oscuro
-            for i, (st, en, txt) in enumerate(lines, 1):
-                if not full_unicode:
-                    txt = self._pdf_fallback_text(txt)
-                prefix = f"[{i:>3}] "
-                if st is not None and en is not None:
-                    prefix += f"[{self._fmt_ts(st)} - {self._fmt_ts(en)}] "
-                # multi_cell deja el cursor X en el margen derecho: se resetea
-                # al margen izquierdo antes de cada linea para que el prefijo
-                # de la siguiente iteracion no se desborde ("Not enough space").
-                pdf.set_x(pdf.l_margin)
-                pdf.set_font(fam, "", 10)
-                pdf.set_text_color(110, 110, 110)
-                pw = pdf.get_string_width(prefix)
-                pdf.cell(pw, 7, prefix)
-                pdf.set_font(fam, "", 11)
-                pdf.set_text_color(30, 30, 30)
-                pdf.multi_cell(0, 7, txt)
-            pdf.output(fp)
+            self._export_manager().export_pdf(fp)
             self._set_step(4)
             self._msg("info", "PDF Exportado", f"Guardado en:\n{fp}")
             self.q.put(("log", "PDF exportado\n"))
         except Exception as e:
             self._msg("error", "Error PDF", str(e))
 
-    def _docx_p(self, text, bold=False, size=22, color=None, shading=None, center=False, mono=False):
-        """Genera un parrafo WordprocessingML a partir de texto plano.
-        El orden de los hijos de w:pPr debe seguir la secuencia del esquema
-        OOXML (CT_PPr): w:shd va ANTES de w:spacing y w:jc; si no, Word puede
-        marcar el archivo como corrupto o ignorar el sombreado."""
-        from xml.sax.saxutils import escape
+    def _export_manager(self):
+        """Construye un ExportManager con el estado actual de la clase.
 
-        rpr = ""
-        if bold:
-            rpr += "<w:b/>"
-        if color:
-            rpr += f'<w:color w:val="{color}"/>'
-        if mono:
-            rpr += '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>'
-        rpr += f'<w:sz w:val="{size}"/>'
-        ppr = ""
-        if shading:
-            ppr += f'<w:shd w:val="clear" w:color="auto" w:fill="{shading}"/>'
-        ppr += '<w:spacing w:after="60"/>' if not mono else '<w:spacing w:line="240" w:lineRule="auto"/>'
-        if center:
-            ppr += '<w:jc w:val="center"/>'
-        return (
-            "<w:p><w:pPr>"
-            + ppr
-            + "</w:pPr><w:r><w:rPr>"
-            + rpr
-            + '</w:rPr><w:t xml:space="preserve">'
-            + escape(text)
-            + "</w:t></w:r></w:p>"
+        Sin UI: los dialogos, validacion de rutas y mensajes los controla App;
+        ExportManager solo genera el documento con las funciones puras de
+        export_utils (misma logica, testable sin GUI).
+        """
+        subj_obj = getattr(self, "subject_var", None)
+        subj_val = subj_obj.get().strip() if subj_obj else str(self.config.get("last_subject", "General")).strip()
+        adapt_text = ""
+        try:
+            adapt_text = self.adapt_txt.get("1.0", "end").strip()
+        except Exception:
+            pass
+        return ExportManager(
+            last_text=self.last_text,
+            last_segments=getattr(self, "last_segments", None),
+            adapt_text=adapt_text,
+            subject=subj_val or "General",
+            model=getattr(self, "last_model", "Whisper"),
+            app_ver=APP_VER,
         )
 
-    def _docx_heading(self, text, size=24):
-        """Encabezado de seccion del informe (negrita, azul marino academico)."""
-        return self._docx_p(text, bold=True, size=size, color="0A1F44")
-
     def _parse_adapt_sections(self, text):
-        """Parsea la adaptacion academica de Gemini (formato del prompt
-        ACADEMIC_PROMPT) en secciones: resumen ejecutivo, tesis central,
-        pilares argumentales, evidencia y datos duros, implicacion y registro
-        de filtrado. Soporta dos formatos: encabezado en su propia linea con
-        el cuerpo debajo, o encabezado INLINE ("**Resumen Ejecutivo:** texto").
-        Si no encuentra encabezados conocidos, devuelve una sola seccion con
-        el texto completo."""
+        """Delega a export_utils.parse_adapt_sections (misma lógica, testable sin GUI)."""
+        from export_utils import parse_adapt_sections
 
-        text = text.replace("\r", "")  # robustez ante CRLF
-        HEADERS = [
-            ("Resumen Ejecutivo", r"resumen\s+ejecutivo"),
-            ("Tesis Central", r"tesis\s+central"),
-            ("Pilares Argumentales", r"pilares\s+argumentales"),
-            ("Evidencia y Datos Duros", r"evidencia\s+y\s+datos\s+duros"),
-            ("Implicación o Aplicabilidad", r"implicaci[oó]n\s+o\s+aplicabilidad"),
-            ("Implicación", r"implicaci[oó]n"),
-            ("Registro de Filtrado", r"registro\s+de\s+filtrado"),
-        ]
-        lines = text.split("\n")
-        hits = []
-        for i, ln in enumerate(lines):
-            # Quitar numeracion, viñetas y markdown del inicio; colapsar espacios
-            norm = re.sub(r"^[\s\d.\-:()*#•]+", "", ln).strip(" *#\t")
-            norm = re.sub(r"\s+", " ", norm).lower()
-            for label, pat in HEADERS:
-                # re.match ancla la frase al INICIO de la linea: una frase de
-                # cuerpo como "La tesis central de la clase es..." no debe
-                # crear una seccion falsa a mitad del informe.
-                if re.match(pat, norm):
-                    if not hits or hits[-1][2] != i:
-                        hits.append((label, pat, i))
-                    break
-        if not hits:
-            return [("Análisis Académico", text.strip())]
-        sections = []
-        for k, (label, pat, idx) in enumerate(hits):
-            end = hits[k + 1][2] if k + 1 < len(hits) else len(lines)
-            # Cuerpo inline: lo que queda en la MISMA linea despues del label
-            # ("**Resumen Ejecutivo:** La clase explica...")
-            raw = lines[idx]
-            stripped = re.sub(r"^[\s\d.\-:()*#•]+", "", raw).strip()
-            m = re.search(pat, stripped, flags=re.IGNORECASE)
-            inline = ""
-            if m:
-                inline = re.sub(r"^[\s:.\-*#•]+", "", stripped[m.end() :]).strip()
-            body_lines = [x.strip() for x in lines[idx + 1 : end] if x.strip()]
-            body = "\n".join(filter(None, [inline] + body_lines)).strip()
-            sections.append((label, body))
-        return sections
+        return parse_adapt_sections(text)
 
     def _export_docx(self):
         """Exporta la transcripcion a DOCX (Word) con timestamps, numeracion,
@@ -4704,80 +4391,7 @@ CONSEJOS:
             self._msg("error", "Path no valido", str(ve))
             return
         try:
-            import zipfile
-
-            has_ts, lines = self._export_lines()
-            model = getattr(self, "last_model", "Whisper")
-            paras = []
-            paras.append(self._docx_p("Transcripción de Clase", bold=True, size=28, center=True))
-            paras.append(
-                self._docx_p(
-                    f"Fecha: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | Modelo: {model}", color="808080", size=20
-                )
-            )
-            # Insignia 'Revisado por IA' (verde, texto blanco, centrada)
-            paras.append(
-                self._docx_p("Revisado por IA", bold=True, color="FFFFFF", shading="10B981", size=22, center=True)
-            )
-            paras.append(
-                self._docx_p(
-                    "Transcripción automática — puede contener errores. No constituye acta oficial.",
-                    color="808080",
-                    size=17,
-                )
-            )
-            paras.append(self._docx_p(""))
-
-            # Informe academico de Gemini (si el usuario lo pidio)
-            if include_report:
-                sections = self._parse_adapt_sections(adapt_text)
-                paras.append(self._docx_heading("Informe Académico (Gemini)", size=26))
-                paras.append(self._docx_p(""))
-                for label, body in sections:
-                    if not body.strip():
-                        continue
-                    paras.append(self._docx_p(label, bold=True, size=22, color="B8860B"))
-                    for bl in body.split("\n"):
-                        bl = bl.strip()
-                        if not bl:
-                            continue
-                        bullet = bl if bl.startswith(("•", "-", "*", "1.", "2.", "3.", "4.", "5.")) else "• " + bl
-                        paras.append(self._docx_p(bullet, size=20))
-                    paras.append(self._docx_p(""))
-            paras.append(self._docx_heading("Transcripción Completa", size=26))
-            paras.append(self._docx_p(""))
-
-            # Cuerpo: numeracion + timestamps en monospace
-            for i, (st, en, txt) in enumerate(lines, 1):
-                prefix = f"[{i:>3}]"
-                if st is not None and en is not None:
-                    prefix += f" [{self._fmt_ts(st)} - {self._fmt_ts(en)}]"
-                paras.append(self._docx_p(f"{prefix}  {txt}", mono=True, size=20))
-            doc_xml = (
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-                "<w:body>" + "".join(paras) + '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
-                '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/>'
-                "</w:sectPr></w:body></w:document>"
-            )
-            ct_xml = (
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                '<Default Extension="xml" ContentType="application/xml"/>'
-                '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-                "</Types>"
-            )
-            rels_xml = (
-                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
-                "</Relationships>"
-            )
-            with zipfile.ZipFile(fp, "w", zipfile.ZIP_DEFLATED) as z:
-                z.writestr("[Content_Types].xml", ct_xml)
-                z.writestr("_rels/.rels", rels_xml)
-                z.writestr("word/document.xml", doc_xml)
+            self._export_manager().export_docx(fp, include_report=include_report)
             self._set_step(4)
             self._msg("info", "DOCX Exportado", f"Guardado en:\n{fp}")
             self.q.put(("log", "DOCX exportado\n"))
@@ -4789,12 +4403,6 @@ CONSEJOS:
         if not self.last_text:
             self._msg("warning", "Sin transcripcion", "Primero transcribe un audio.")
             return
-
-        adapt_text = ""
-        try:
-            adapt_text = self.adapt_txt.get("1.0", "end").strip()
-        except Exception:
-            pass
 
         subj_obj = getattr(self, "subject_var", None)
         subj_val = subj_obj.get().strip() if subj_obj else str(self.config.get("last_subject", "General")).strip()
@@ -4815,24 +4423,10 @@ CONSEJOS:
             return
 
         try:
-            from export_utils import export_markdown, validate_export_path
+            from export_utils import validate_export_path
 
             fp = validate_export_path(fp, allowed_dir=OUTPUT_DIR)
-            md_content = export_markdown(
-                transcription_text=self.last_text,
-                segments=getattr(self, "last_segments", None),
-                adapt_text=adapt_text,
-                metadata={
-                    "model": getattr(self, "last_model", "Whisper"),
-                    "app_ver": APP_VER,
-                    "subject": subj_val,
-                    "title": f"Clase de {subj_val}"
-                    if (subj_val and subj_val.lower() != "general")
-                    else "Apuntes de Clase",
-                },
-            )
-            with open(fp, "w", encoding="utf-8") as f:
-                f.write(md_content)
+            self._export_manager().export_markdown(fp)
 
             self._set_step(4)
             self._show_toast("Markdown exportado exitosamente", kind="ok")
@@ -4846,12 +4440,6 @@ CONSEJOS:
             self._msg("warning", "Sin transcripcion", "Primero transcribe un audio.")
             return
 
-        adapt_text = ""
-        try:
-            adapt_text = self.adapt_txt.get("1.0", "end").strip()
-        except Exception:
-            pass
-
         fp = filedialog.asksaveasfilename(
             defaultextension=".txt",
             filetypes=[("Tarjetas Anki (TSV)", "*.txt"), ("Todos los archivos", "*.*")],
@@ -4862,15 +4450,10 @@ CONSEJOS:
             return
 
         try:
-            from export_utils import export_anki_flashcards, validate_export_path
+            from export_utils import validate_export_path
 
             fp = validate_export_path(fp, allowed_dir=OUTPUT_DIR)
-            cards_content = export_anki_flashcards(
-                adapt_text=adapt_text,
-                transcription_text=self.last_text,
-            )
-            with open(fp, "w", encoding="utf-8") as f:
-                f.write(cards_content)
+            self._export_manager().export_anki(fp)
 
             self._set_step(4)
             self._show_toast("Tarjetas Anki exportadas exitosamente", kind="ok")
