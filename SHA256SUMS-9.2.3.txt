@@ -1,0 +1,4 @@
+# SHA-256 checksums de AudioClass v9.2.3
+9424db1885582cf1a7b22f1a3a17d2683ea368be405a76a76cfde345819c12d1  AudioClass COMPLETA v9.2.3.exe
+9903c65cbc77f99b7f2b39685cb4463b3b6e4832266a92addb44dae71d68fc45  releases/AudioClass_9.2.3_amd64.deb
+b2e2bfeb4e468b360267f4713447dba343c466a5aa07545ce701448a6aa1bb22  releases/AudioClass_v9.2.3_COMPLETA.zip
