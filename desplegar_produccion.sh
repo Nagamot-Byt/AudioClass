@@ -22,7 +22,7 @@
 #                        E2E, estrés, v10, lang_auto, watchdog, core, migración,
 #                        benchmark) — la misma que el CI
 #    [2] Build onefile    PyInstaller AudioClass_v91_onefile.spec -> dist_onefile/
-#    [3] Entregables      copia a "AudioClass COMPLETA v9.1.exe" + regenera el zip
+#    [3] Entregables      copia a "AudioClass COMPLETA v<VERSION>.exe" + regenera el zip
 #    [4] Exe: selftest    --selftest-transcribe tts_clase.wav (texto real, 100%)
 #    [4b] Exe: E2E UI     --e2e-ui wizard|config|widgets (flujos reales de la interfaz, headless)
 #    [5] Exe: WCAG + diálogo micrófono débil  run_wcag_on_exe.py + test_mic_warn_on_exe.py
@@ -48,8 +48,9 @@ else
     SPEC="AudioClass_v91_onefile.spec"
 fi
 EXE_SRC="dist_onefile/AudioClass${EXE_EXT}"
-EXE_DEST="AudioClass COMPLETA v9.1${EXE_EXT}"
-ZIP_DEST="AudioClass_v9.1_COMPLETA.zip"
+APP_VERSION="$("$(command -v python3 || command -v python)" -c 'from audioclass_version import VERSION; print(VERSION)' 2>/dev/null || echo "0.0.0")"
+EXE_DEST="AudioClass COMPLETA v${APP_VERSION}${EXE_EXT}"
+ZIP_DEST="AudioClass_v${APP_VERSION}_COMPLETA.zip"
 AUDIO_TEST="tts_clase.wav"
 OUT_SELFTEST="selftest_result.txt"
 PROG_SELFTEST="selftest_progress.txt"
@@ -156,7 +157,7 @@ run_tests() {
 
 # ════════════════════════════════════════════════════════════════════════════
 echo "" > "$LOG"
-log "${C_BLD} DESPLIEGUE DE PRODUCCIÓN — AudioClass v9.1${C_END}"
+log "${C_BLD} DESPLIEGUE DE PRODUCCIÓN — AudioClass v${APP_VERSION}${C_END}"
 log "   $(date '+%Y-%m-%d %H:%M:%S')   (log: $LOG)"
 [ "$DO_BUILD" = 1 ] && log "   Modo: build + entregables + validación completa"
 [ "$DO_BUILD" = 0 ] && log "   Modo: validación (--skip-build: usa el exe ya compilado)"
@@ -274,7 +275,7 @@ if [ "$DO_ONEDIR" = 1 ]; then
             fail "selftest onedir (rc=$RC)"
         fi
         rm -f "$OUT_SELFTEST" "$PROG_SELFTEST"
-        ZIP_ONEDIR="AudioClass_v9.1_ONEDIR.zip"
+        ZIP_ONEDIR="AudioClass_v${APP_VERSION}_ONEDIR.zip"
         "$PY" -c "
 import zipfile, os
 with zipfile.ZipFile(r'$ZIP_ONEDIR', 'w', zipfile.ZIP_DEFLATED) as z:

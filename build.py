@@ -29,6 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).parent.resolve()
 SO = platform.system()  # 'Windows', 'Darwin', 'Linux'
 PY = sys.executable
+sys.path.insert(0, str(ROOT))
+from audioclass_version import VERSION
 
 # Archivos de PyInstaller
 SPECS = {
@@ -214,7 +216,7 @@ def build_windows(exe_path):
     """Empaquetado para Windows: zip con exe + docs."""
     log("\n[3/4] Empaquetado Windows...", "bold")
 
-    zip_name = "AudioClass_v9.1_WINDOWS.zip"
+    zip_name = f"AudioClass_v{VERSION}_WINDOWS.zip"
     with zipfile.ZipFile(ROOT / zip_name, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(exe_path, exe_path.name)
         for doc in DOCS:
@@ -265,15 +267,15 @@ def build_macos(exe_path):
                     shutil.copy2(item, dest)
 
     # Info.plist
-    plist = """<?xml version="1.0" encoding="UTF-8"?>
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>AudioClass</string>
     <key>CFBundleDisplayName</key><string>AudioClass</string>
     <key>CFBundleIdentifier</key><string>com.audioclass.app</string>
-    <key>CFBundleVersion</key><string>9.1.0</string>
-    <key>CFBundleShortVersionString</key><string>9.1.0</string>
+    <key>CFBundleVersion</key><string>{VERSION}</string>
+    <key>CFBundleShortVersionString</key><string>{VERSION}</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>AudioClass</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -292,7 +294,7 @@ def build_macos(exe_path):
     log(f".app bundle creado: {app_dir}", "green")
 
     # Crear .dmg
-    dmg_name = "AudioClass_v9.1_MACOS.dmg"
+    dmg_name = f"AudioClass_v{VERSION}_MACOS.dmg"
     dmg_path = ROOT / dmg_name
     if shutil.which("hdiutil"):
         log("Creando .dmg...", "blue")
@@ -302,7 +304,7 @@ def build_macos(exe_path):
             log(f".dmg creado: {dmg_name} ({dmg_size:.0f} MB)", "green")
 
     # Zip del .app
-    zip_name = "AudioClass_v9.1_MACOS_APP.zip"
+    zip_name = f"AudioClass_v{VERSION}_MACOS_APP.zip"
     with zipfile.ZipFile(ROOT / zip_name, "w", zipfile.ZIP_DEFLATED) as z:
         for item in app_dir.rglob("*"):
             if item.is_file():
@@ -378,7 +380,7 @@ Categories=Audio;Education;
         appimage_tool = "/tmp/appimagetool"
 
     if appimage_tool and Path(appimage_tool).exists():
-        appimage_name = "AudioClass_v9.1_LINUX.AppImage"
+        appimage_name = f"AudioClass_v{VERSION}_LINUX.AppImage"
         run(f'ARCH=x86_64 "{appimage_tool}" "{appdir}" "{appimage_name}"', check=False)
         if (ROOT / appimage_name).exists():
             ai_size = (ROOT / appimage_name).stat().st_size / (1024 * 1024)
@@ -387,7 +389,7 @@ Categories=Audio;Education;
         log("WARNING: No se pudo crear AppImage (falta appimagetool)", "yellow")
 
     # Tar.xz
-    tar_name = "AudioClass_v9.1_LINUX.tar.xz"
+    tar_name = f"AudioClass_v{VERSION}_LINUX.tar.xz"
     run(f'tar -cJf "{tar_name}" -C dist AudioClass', check=False)
     if (ROOT / tar_name).exists():
         tar_size = (ROOT / tar_name).stat().st_size / (1024 * 1024)

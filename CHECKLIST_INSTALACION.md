@@ -1,4 +1,4 @@
-# CHECKLIST DE INSTALACIÓN Y VERIFICACIÓN — AudioClass v9.1
+# CHECKLIST DE INSTALACIÓN Y VERIFICACIÓN — AudioClass v9.2.3
 
 > **Objetivo:** validar la versión publicada de punta a punta en un **usuario limpio**
 > (Windows sin AudioClass instalado previamente). Marca cada casilla con `[x]` al
@@ -15,15 +15,15 @@
   - Acceso directo `AudioClass.lnk` en el escritorio
 - [ ] Verificar que **no hay ningún proceso** `AudioClass.exe` corriendo:
   - `tasklist | findstr /i "AudioClass"` -> debe devolver **vacío**.
-- [ ] Copiar el zip publicado `AudioClass_v9.1_COMPLETA.zip` al escritorio del usuario limpio.
+- [ ] Copiar el zip publicado `AudioClass_v9.2.3_COMPLETA.zip` al escritorio del usuario limpio.
 
 ---
 
 ## 1. Instalación desde el zip
 
-- [ ] **Descomprimir el zip completo** en una carpeta (ej. `Desktop\AudioClass_v9.1`).
+- [ ] **Descomprimir el zip completo** en una carpeta (ej. `Desktop\AudioClass_v9.2.3`).
 - [ ] Confirmar que la carpeta contiene al menos:
-  - [ ] `AudioClass COMPLETA v9.1.exe`
+  - [ ] `AudioClass COMPLETA v9.2.3.exe`
   - [ ] `LEEME.txt`
 - [ ] **Primera ejecución — SmartScreen**: el exe NO está firmado -> Windows muestra
       "Windows protegió tu PC". Pasos exactos para el usuario final:
@@ -32,7 +32,7 @@
       - Si el exe viene de internet y no abre: clic derecho -> **Propiedades** ->
         marcar **"Desbloquear"** (junto a Seguridad) -> Aceptar -> abrir de nuevo.
       - **NO** recomendar desactivar SmartScreen ni el antivirus.
-- [ ] Hacer **doble clic en `AudioClass COMPLETA v9.1.exe`** (o en `instalar_audioclass.bat` si se usa el flujo onedir).
+- [ ] Hacer **doble clic en `AudioClass COMPLETA v9.2.3.exe`** (o en `instalar_audioclass.bat` si se usa el flujo onedir).
 - [ ] El instalador debe mostrar `[1/3]`, `[2/3]`, `[3/3]` y terminar en `LISTO`.
 - [ ] Confirmar que se creó (flujo onedir):
   - [ ] `%USERPROFILE%\AudioClass\AudioClass.exe` (programa instalado)
@@ -186,4 +186,4 @@
 
 ---
 
-*Checklist generado para la auditoría pre-lanzamiento de AudioClass v9.1.*
+*Checklist generado para la auditoría pre-lanzamiento de AudioClass v9.2.3.*

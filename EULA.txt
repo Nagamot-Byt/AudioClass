@@ -1,4 +1,4 @@
-CONTRATO DE LICENCIA DE USUARIO FINAL (EULA) — AudioClass v9.1
+CONTRATO DE LICENCIA DE USUARIO FINAL (EULA) — AudioClass v9.2.3
 ===============================================================
 
 Al instalar, copiar o utilizar AudioClass ("el Software"), aceptas los

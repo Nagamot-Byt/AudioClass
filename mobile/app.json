@@ -2,7 +2,7 @@
   "expo": {
     "name": "AudioClass",
     "slug": "audioclass",
-    "version": "9.2.2",
+    "version": "9.2.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

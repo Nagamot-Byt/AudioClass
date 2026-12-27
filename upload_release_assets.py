@@ -11,7 +11,7 @@ import urllib.request
 
 token = os.environ["GH_TOKEN"]
 repo = "Nagamot-Byt/AudioClass"
-tag = os.environ.get("GITHUB_REF_NAME", "v9.1-final")
+tag = os.environ.get("GITHUB_REF_NAME", "") or __import__("audioclass_version").release_tag()
 
 
 def api_call(url, method="GET"):
@@ -49,7 +49,7 @@ for doc in ["EULA.txt", "AVISO_DE_PRIVACIDAD.txt", "TERCEROS_Y_LICENCIAS.md"]:
     if os.path.exists(doc) and doc not in existing:
         files_to_upload.append(doc)
 
-for pattern in ["AudioClass_v9.1_COMPLETA.zip", "AudioClass_v9.1_LINUX.zip", "AudioClass_v9.1_MACOS.zip"]:
+for pattern in ["AudioClass_v*_COMPLETA.zip", "AudioClass_v*_LINUX.zip", "AudioClass_v*_MACOS.zip"]:
     matches = glob.glob(f"artifacts/**/{pattern}", recursive=True)
     if matches:
         if pattern not in existing:

@@ -1,4 +1,4 @@
-# TERCEROS Y LICENCIAS — AudioClass v9.1
+# TERCEROS Y LICENCIAS — AudioClass v9.2.3
 
 AudioClass se distribuye como exe autocontenido (onefile/onedir) que **empaqueta**
 las bibliotecas de terceros listadas abajo. La lista se verificó contra el build

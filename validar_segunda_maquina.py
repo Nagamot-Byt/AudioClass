@@ -38,7 +38,13 @@ if sys.platform == "win32":
 
 def find_exe():
     cands = sys.argv[1:2]
-    cands += ["AudioClass COMPLETA v9.1.exe", "dist_onefile/AudioClass.exe"]
+    try:
+        from audioclass_version import VERSION
+    except Exception:
+        VERSION = ""
+    if VERSION:
+        cands.append(f"AudioClass COMPLETA v{VERSION}.exe")
+    cands.append("dist_onefile/AudioClass.exe")
     for c in cands:
         if c and os.path.exists(c):
             return c

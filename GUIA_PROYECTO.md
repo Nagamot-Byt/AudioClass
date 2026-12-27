@@ -1,6 +1,6 @@
-# AudioClass v9.1 - Guia del Proyecto
+# AudioClass v9.2.3 - Guia del Proyecto
 
-> **Estado actual**: PRODUCCION (Release v9.1-final publicada)
+> **Estado actual**: PRODUCCION (Release v9.2.3 publicada)
 > **Ultimo commit**: 3a0be3b en main
 > **Remoto**: https://github.com/Nagamot-Byt/AudioClass
 > **Modulos extraidos**: ui_builder, config_manager, theme, recording_engine, transcription_engines, export_utils
@@ -44,7 +44,7 @@ models_ct2/base/               # Modelo Whisper base (CT2)
 
 # === CI/CD ===
 .github/workflows/
-  ci.yml                       # CI: 31 tests en ubuntu
+  ci.yml                       # CI: 36 tests en ubuntu
   release.yml                  # Release: builds 3 plataformas + AppImage
 
 # === SPECS PYINSTALLER ===
@@ -61,7 +61,7 @@ build.bat                      # Build Windows (doble clic)
 build_appimage.sh              # Build AppImage Linux
 
 # === TESTS (31 en suite) ===
-run_ci_suite.py                # Suite de tests (31 tests)
+run_ci_suite.py                # Suite de tests (36 tests)
 test_api_integration.py        # Tests mocked API (Gemini/OpenAI)
 test_config_manager.py         # Tests config manager
 test_refactored_modules.py     # Tests modulos extraidos
@@ -89,7 +89,7 @@ bash desplegar_produccion.sh --with-onedir --skip-benchmark
 
 # Instalador Inno Setup (requiere Inno Setup 6)
 python installer/build_windows_installer.py --compile
-# Salida: installer/output/AudioClass_9.2.2_Setup.exe
+# Salida: installer/output/AudioClass_9.2.3_Setup.exe
 ```
 
 ### Linux
@@ -100,7 +100,7 @@ bash build_linux.sh --onedir    # carpeta (~2.4GB, recomendado)
 # Paquete .deb desde el binario onefile ya compilado
 bash packaging/deb/build_deb.sh --onefile
 # Desde la carpeta onedir: bash packaging/deb/build_deb.sh --onedir
-# Salida: releases/AudioClass_9.2.2_amd64.deb
+# Salida: releases/AudioClass_9.2.3_amd64.deb
 ```
 
 ### macOS
@@ -128,7 +128,7 @@ pip install pyinstaller
 ## 4. Tests
 
 ```bash
-# Suite completa (31 tests)
+# Suite completa (36 tests)
 python run_ci_suite.py
 
 # Test individual
@@ -151,7 +151,7 @@ xvfb-run -a python audioclass_v91.py --e2e-ui mic
 
 ### ci.yml (ubuntu)
 - Corre en cada push/PR
-- 31 tests: ui_smoke, ui_v91, wcag_contrast, privacy_consent, colab_server_security, code_signing, refactored_modules, model_manager, parallel_transcribe, export_docx_pdf, academic_exports, e2e_ui, stress_transcripcion, mejoras_v10, lang_auto, watchdog, config_manager, api_integration, mic_detection, mic_probe_warning, mic_opt_integration, mic_troubleshooter, transcribe_stub, audio_quality_solver, quality_gate_e2e, exe_has_modules, pilot_features, transcription_integration, core_units, config_migration, benchmark_models
+- 36 tests: ui_smoke, ui_v91, wcag_contrast, privacy_consent, colab_server_security, code_signing, refactored_modules, model_manager, parallel_transcribe, export_docx_pdf, academic_exports, e2e_ui, stress_transcripcion, mejoras_v10, lang_auto, watchdog, config_manager, api_integration, mic_detection, mic_probe_warning, mic_opt_integration, mic_troubleshooter, transcribe_stub, audio_quality_solver, quality_gate_e2e, simulated_integrity, exe_has_modules, pilot_features, transcription_integration, core_extra, core_units, config_migration, protocolo_anti_fallos, versioning, transcription_factory, benchmark_models
 
 ### release.yml (3 plataformas + AppImage)
 - Se dispara con tag `v*`
@@ -161,21 +161,17 @@ xvfb-run -a python audioclass_v91.py --e2e-ui mic
 
 ---
 
-## 6. Release v9.1-final
+## 6. Release v9.2.3
 
 | Asset | Plataforma | Tamano |
 |---|---|---|
-| AudioClass_v9.1_COMPLETA.zip | Windows | 569MB |
-| AudioClass_v9.1_LINUX_part_00 | Linux (1/3) | 1024MB |
-| AudioClass_v9.1_LINUX_part_01 | Linux (2/3) | 1024MB |
-| AudioClass_v9.1_LINUX_part_02 | Linux (3/3) | 362MB |
-| AudioClass_v9.1_MACOS.zip | macOS | 520MB |
+| AudioClass COMPLETA v9.2.3.exe | Windows | ~576MB |
+| AudioClass_9.2.3_amd64.deb | Linux | ~1.1GB |
 
 **Para Linux**:
 ```bash
-cat AudioClass_v9.1_LINUX_part_* > AudioClass_v9.1_LINUX.tar.xz
-tar xJf AudioClass_v9.1_LINUX.tar.xz
-./AudioClass/AudioClass
+sudo dpkg -i AudioClass_9.2.3_amd64.deb
+audioclass
 ```
 
 ---
@@ -224,7 +220,7 @@ eb17696 refactor: extract recording_engine, transcription_engines, export_utils
 | **Optimizador de microfono** | `optimizar_mic.py` | Windows COM |
 | **Configuracion persistente** | `config_manager.py` | load/save/encrypt (DPAPI) |
 | **Modelos Whisper** | `models_ct2/tiny/` y `models_ct2/base/` | CT2 format |
-| **Tests** | `test_*.py` | 31 tests en suite |
+| **Tests** | `test_*.py` | 36 tests en suite |
 | **CI/CD** | `.github/workflows/ci.yml` y `release.yml` | GitHub Actions |
 | **Build Windows** | `desplegar_produccion.sh` + `AudioClass_v91_onefile.spec` | |
 | **Build Linux** | `build_linux.sh` + `AudioClass_v91_linux.spec` | |
@@ -309,7 +305,7 @@ Esto **NO** elimina SmartScreen pero garantiza integridad del binario.
 | Licencia OSI (MIT) | MIT | OK |
 | Sin codigo propietario | Solo OSS | OK |
 | Proyecto activo | Commits recientes | OK |
-| Release publicada | v9.1-final | OK |
+| Release publicada | v9.2.3 | OK |
 | Documentacion | README + GUIA | OK |
 | MFA en GitHub | Configurar | PENDIENTE |
 | Code signing policy | `CODE_SIGNING_POLICY.md` | OK |
@@ -355,11 +351,11 @@ bash desplegar_produccion.sh --with-onedir
 python run_ci_suite.py
 
 # Selftest del exe (transcripcion real)
-./"AudioClass COMPLETA v9.1.exe" --selftest-transcribe tts_clase.wav salida.txt progreso.txt
+./"AudioClass COMPLETA v9.2.3.exe" --selftest-transcribe tts_clase.wav salida.txt progreso.txt
 
 # Ver CI en GitHub
 git log --oneline -3 && gh run list --limit 3
 
 # Ver Release en GitHub
-# https://github.com/Nagamot-Byt/AudioClass/releases/tag/v9.1-final
+# https://github.com/Nagamot-Byt/AudioClass/releases
 ```

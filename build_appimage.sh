@@ -4,7 +4,8 @@
 # Uso: bash build_appimage.sh
 set -e
 
-echo "=== AudioClass v9.1 — Build AppImage ==="
+APP_VERSION="$(python3 -c 'from audioclass_version import VERSION; print(VERSION)' 2>/dev/null || python -c 'from audioclass_version import VERSION; print(VERSION)' 2>/dev/null || echo "0.0.0")"
+echo "=== AudioClass v${APP_VERSION} — Build AppImage ==="
 
 # 1. Build onedir con PyInstaller
 echo "[1/5] Build onedir..."
@@ -88,16 +89,16 @@ fi
 
 # Crear AppImage CON update info (genera .zsync automáticamente)
 echo "  Update info: $UPDATE_INFO"
-ARCH=x86_64 "$APPIMAGETOOL" -u "$UPDATE_INFO" "$APPDIR" "AudioClass_v9.1_Linux.AppImage" 2>&1 | tail -5
+ARCH=x86_64 "$APPIMAGETOOL" -u "$UPDATE_INFO" "$APPDIR" "AudioClass_v${APP_VERSION}_Linux.AppImage" 2>&1 | tail -5
 
 # Verificar que se generó el .zsync
-if [ -f "AudioClass_v9.1_Linux.AppImage.zsync" ]; then
-    echo "  .zsync generado: $(ls -lh AudioClass_v9.1_Linux.AppImage.zsync | awk '{print $5}')"
+if [ -f "AudioClass_v${APP_VERSION}_Linux.AppImage.zsync" ]; then
+    echo "  .zsync generado: $(ls -lh AudioClass_v${APP_VERSION}_Linux.AppImage.zsync | awk '{print $5}')"
 else
     echo "  WARN: .zsync no se generó (AppImageUpdate no funcionará)"
 fi
 
-echo "=== AppImage creada: AudioClass_v9.1_Linux.AppImage ==="
-ls -lh AudioClass_v9.1_Linux.AppImage AudioClass_v9.1_Linux.AppImage.zsync 2>/dev/null
+echo "=== AppImage creada: AudioClass_v${APP_VERSION}_Linux.AppImage ==="
+ls -lh AudioClass_v${APP_VERSION}_Linux.AppImage AudioClass_v${APP_VERSION}_Linux.AppImage.zsync 2>/dev/null
 
 echo "=== LISTO ==="

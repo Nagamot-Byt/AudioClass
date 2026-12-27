@@ -1,6 +1,6 @@
-# AudioClass v9.1 — Edicion Academica Profesional
+# AudioClass v9.2.3 — Edicion Academica Profesional
 
-![Version](https://img.shields.io/badge/version-9.1-final-blue)
+![Version](https://img.shields.io/badge/version-9.2.3-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.12+-yellow)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)
@@ -29,27 +29,26 @@
 
 ### Windows (recomendado)
 
-1. Descarga `AudioClass_v9.1_COMPLETA.zip` desde [Releases](https://github.com/Nagamot-Byt/AudioClass/releases/tag/v9.1-final)
-2. Descomprime en la carpeta que prefieras
-3. Ejecuta `AudioClass COMPLETA v9.1.exe`
+1. Descarga `AudioClass COMPLETA v9.2.3.exe` desde [Releases](https://github.com/Nagamot-Byt/AudioClass/releases)
+2. Descomprime la carpeta que prefieras (o guárdalo donde quieras)
+3. Ejecuta `AudioClass COMPLETA v9.2.3.exe`
 
 > Primera ejecucion: el asistente te guiara para configurar microfono y preferencias.
 
-### Linux
+### Linux (Debian/Ubuntu)
 
 ```bash
-# Descargar las 3 partes
-# Reconstruir:
-cat AudioClass_v9.1_LINUX_part_* > AudioClass_v9.1_LINUX.tar.xz
-# Extraer:
-tar xJf AudioClass_v9.1_LINUX.tar.xz
+# Instalar el paquete .deb
+sudo dpkg -i AudioClass_9.2.3_amd64.deb
+# o con dependencias:
+sudo apt install ./AudioClass_9.2.3_amd64.deb
 # Ejecutar:
-./AudioClass/AudioClass
+audioclass
 ```
 
 ### macOS
 
-1. Descarga `AudioClass_v9.1_MACOS.zip` desde [Releases](https://github.com/Nagamot-Byt/AudioClass/releases/tag/v9.1-final)
+1. Descarga `AudioClass_v9.2.3_MACOS.zip` desde [Releases](https://github.com/Nagamot-Byt/AudioClass/releases)
 2. Descomprime y ejecuta el binario
 
 ### Desarrollo (desde el codigo fuente)
@@ -93,7 +92,7 @@ bash build_mac.sh --onefile
 ## Tests
 
 ```bash
-# Suite completa (31 tests)
+# Suite completa (36 tests)
 python run_ci_suite.py
 
 # Test individual
@@ -116,7 +115,7 @@ assets/audioclass_theme.json   # Tema de la interfaz
 models_ct2/tiny/               # Modelo Whisper tiny
 models_ct2/base/               # Modelo Whisper base
 
-.github/workflows/ci.yml       # CI: 31 tests en ubuntu
+.github/workflows/ci.yml       # CI: 36 tests en ubuntu
 .github/workflows/release.yml  # Release: builds 3 plataformas
 ```
 
@@ -131,7 +130,7 @@ Para verificar que el exe no fue manipulado:
 dist_onefile/AudioClass.exe  # (buscar SHA256SUMS.txt en la Release)
 
 # O generar el hash localmente
-python gen_sha256.py "AudioClass COMPLETA v9.1.exe"
+python gen_sha256.py "AudioClass COMPLETA v9.2.3.exe"
 # Compara con el hash publicado en GitHub Releases
 ```
 

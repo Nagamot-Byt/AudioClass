@@ -3,7 +3,7 @@
 set -e
 
 echo "============================================================"
-echo "  AudioClass v9.1 - Docker Container"
+echo "  AudioClass - Docker Container"
 echo "============================================================"
 
 # ── Iniciar Xvfb (display virtual) ────────────────────────

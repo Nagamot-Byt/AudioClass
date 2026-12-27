@@ -1,5 +1,25 @@
 # Changelog
 
+## [9.2.3] - 2026-12-26
+
+### Changed
+- **Refactor modular completado**: la extracción de PDF/DOCX/Markdown/Anki a `export_utils.py`, la paleta compartida `C` y `_gdocs_importable` a `theme.py`, y las constantes de versión a `audioclass_version.py` quedan integradas en `main`; `ExportManager` está cableado en `_pdf`, `_export_docx`, `_export_markdown` y `_export_anki`.
+- **Ruta de grabación única**: `RecordingMixin` delega en la implementación activa de `audioclass_v91.py`, sin caminos divergentes de captura/procesamiento.
+- **Empaquetado y builds**: los scripts de compilación (`build.py`, `build_linux.sh`, `build_mac*.sh`, `build_appimage.sh`, `desplegar_produccion.sh`, `install.sh`, lanzadores) usan la versión canónica o nombres actualizados en lugar de referencias fijas a `v9.1`.
+
+### Fixed
+- **Regresiones del refactor**: `theme.C` es la única paleta mutable compartida por `ui_builder` y `audioclass_v91`; `pdf_safe_text` conserva acentos; `parse_adapt_sections` limpia el `:` inline; helpers muertos de `App` eliminados.
+- **Calidad de audio y micrófono**: sin falsos fallos del quality gate y captura con el micrófono por defecto recalculado.
+- **Icono en builds empaquetados**: se resuelve desde `_MEIPASS`/directorio del ejecutable y se empaqueta PNG/ICO en los `.spec`.
+
+### Added
+- **Tests del refactor**: `test_theme_export_utils.py` cubre `ExportManager`, `pdf_safe_text`, `extract_study_data`, `select_study_tab` y la paleta compartida; fixtures compartidas en `conftest.py`.
+- **Paquetes 9.2.3**: `.deb` amd64 con onedir Linux y ejecutable onefile `.exe` para Windows, con selftest de transcripción y E2E de UI headless.
+
+### Testing
+- Suite única `run_ci_suite.py`: **35/35 en verde** (benchmark omitido por diseño) sobre el árbol de 9.2.3.
+- Ruff lint y formato sin avisos; `validate_changelog.py --check-project` y `test_versioning.py` en verde.
+
 ## [9.2.2] - 2026-12-06
 
 ### Added

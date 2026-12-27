@@ -11,7 +11,7 @@
 #
 #  Prioridad de arranque:
 #    1. Binario compilado (dist/AudioClass/AudioClass)
-#    2. AppImage (AudioClass_v9.1_Linux.AppImage)
+#    2. AppImage (AudioClass_v<version>_Linux.AppImage)
 #    3. Source (python3 audioclass_v91.py)
 # ============================================================
 set -euo pipefail
@@ -40,7 +40,7 @@ ERRORS=0
 
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║       AudioClass v9.1 — Lanzador Linux           ║${NC}"
+echo -e "${BOLD}║       AudioClass — Lanzador Linux                ║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════════╝${NC}"
 echo ""
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# AudioClass v9.1 - Instalador y Lanzador Rapido (Linux/macOS)
+# AudioClass - Instalador y Lanzador Rapido (Linux/macOS)
 set -e
 
 echo "============================================================"
-echo "  AudioClass v9.1 - Instalador y Lanzador Rapido"
+echo "  AudioClass - Instalador y Lanzador Rapido"
 echo "============================================================"
 echo ""
 

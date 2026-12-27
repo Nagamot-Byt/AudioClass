@@ -35,7 +35,7 @@ def _find_exe():
     """Busca el exe onefile o onedir en directorios de build tipicos."""
     here = os.path.dirname(os.path.abspath(__file__))
     candidates = [
-        os.path.join(here, "AudioClass COMPLETA v9.1.exe"),
+        os.path.join(here, "dist_onefile", "AudioClass.exe"),
         os.path.join(here, "dist", "AudioClass.exe"),
         os.path.join(here, "dist_onefile", "AudioClass.exe"),
         os.path.join(here, "dist", "AudioClass", "AudioClass.exe"),

@@ -15,6 +15,7 @@ echo "=== AudioClass build macOS ($MODE) ==="
 # Python
 PY="$(command -v python3 || command -v python)"
 echo "Python: $PY ($($PY --version 2>&1))"
+APP_VERSION="$($PY -c 'from audioclass_version import VERSION; print(VERSION)' 2>/dev/null || echo "0.0.0")"
 
 # Dependencias
 $PY -m pip install --break-system-packages --quiet -r requirements_v91.txt pyinstaller
@@ -64,8 +65,8 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
     <key>CFBundleName</key><string>AudioClass</string>
     <key>CFBundleDisplayName</key><string>AudioClass</string>
     <key>CFBundleIdentifier</key><string>com.audioclass.app</string>
-    <key>CFBundleVersion</key><string>9.1.0</string>
-    <key>CFBundleShortVersionString</key><string>9.1.0</string>
+    <key>CFBundleVersion</key><string>{{VERSION}}</string>
+    <key>CFBundleShortVersionString</key><string>{{VERSION}}</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>AudioClass</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -75,6 +76,7 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
 </dict>
 </plist>
 PLIST
+sed -i.bak "s/{{VERSION}}/${APP_VERSION}/g" "$APP/Contents/Info.plist" && rm -f "$APP/Contents/Info.plist.bak"
 
 # Docs legales
 for doc in LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md; do
@@ -87,8 +89,8 @@ ls -la "$APP/Contents/MacOS/"
 # DMG
 if command -v hdiutil &>/dev/null; then
     echo "Creando .dmg..."
-    hdiutil create -volname "AudioClass" -srcfolder "$APP" -ov -format UDZO AudioClass_v9.1_MACOS.dmg 2>/dev/null || true
-    [ -f AudioClass_v9.1_MACOS.dmg ] && echo "=== DMG: AudioClass_v9.1_MACOS.dmg ==="
+    hdiutil create -volname "AudioClass" -srcfolder "$APP" -ov -format UDZO "AudioClass_v${APP_VERSION}_MACOS.dmg" 2>/dev/null || true
+    [ -f "AudioClass_v${APP_VERSION}_MACOS.dmg" ] && echo "=== DMG: AudioClass_v${APP_VERSION}_MACOS.dmg ==="
 fi
 
 echo "=== BUILD macOS OK ==="

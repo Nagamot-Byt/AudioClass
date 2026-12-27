@@ -91,3 +91,4 @@ __pycache__/
 .coverage.*
 backup_AudioClass_*
 .tmp_wine_inno/
+build_win/

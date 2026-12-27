@@ -105,7 +105,7 @@ jobs:
         with:
           name: audioclass-windows
           path: |
-            AudioClass_v9.1_COMPLETA.zip
+            AudioClass_v9.2.3_COMPLETA.zip
             installer/output/AudioClass_*_Setup.exe
           if-no-files-found: error
 
@@ -153,17 +153,17 @@ jobs:
           head -5 /tmp/selftest_out.txt
       - name: Empaquetar tar.xz Linux (split <1GB parts)
         run: |
-          tar -cJf AudioClass_v9.1_LINUX.tar.xz \
+          tar -cJf AudioClass_v9.2.3_LINUX.tar.xz \
             -C dist AudioClass \
             -C "$GITHUB_WORKSPACE" LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md
-          FULL_SIZE=$(stat --printf='%s' AudioClass_v9.1_LINUX.tar.xz)
+          FULL_SIZE=$(stat --printf='%s' AudioClass_v9.2.3_LINUX.tar.xz)
           echo "Full tar.xz: $FULL_SIZE bytes ($(echo "$FULL_SIZE / 1048576" | bc)MB)"
           # GitHub limit is 2GB per asset. Split if >1GB.
           THRESHOLD=1073741824
           if [ "$FULL_SIZE" -gt "$THRESHOLD" ]; then
             echo "Splitting into 1GB parts..."
-            split -b 1073741824 -d AudioClass_v9.1_LINUX.tar.xz AudioClass_v9.1_LINUX_part_
-            ls -lh AudioClass_v9.1_LINUX_part_*
+            split -b 1073741824 -d AudioClass_v9.2.3_LINUX.tar.xz AudioClass_v9.2.3_LINUX_part_
+            ls -lh AudioClass_v9.2.3_LINUX_part_*
             echo "PARTS=1"
           else
             echo "No split needed (<1GB)"
@@ -187,8 +187,8 @@ jobs:
           cp AppDir/usr/share/icons/hicolor/256x256/apps/AudioClass.svg AppDir/AudioClass.svg
           curl -sL https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
           chmod +x /tmp/appimagetool
-          ARCH=x86_64 /tmp/appimagetool AppDir AudioClass_v9.1_LINUX.AppImage || echo 'AppImage build skipped'
-          ls -lh AudioClass_v9.1_LINUX.AppImage 2>/dev/null || echo 'No AppImage produced'
+          ARCH=x86_64 /tmp/appimagetool AppDir AudioClass_v9.2.3_LINUX.AppImage || echo 'AppImage build skipped'
+          ls -lh AudioClass_v9.2.3_LINUX.AppImage 2>/dev/null || echo 'No AppImage produced'
       - name: Construir paquete .deb
         run: bash packaging/deb/build_deb.sh --onedir
       - name: Subir artifacts Linux
@@ -196,9 +196,9 @@ jobs:
         with:
           name: audioclass-linux
           path: |
-            AudioClass_v9.1_LINUX.tar.xz
-            AudioClass_v9.1_LINUX_part_*
-            AudioClass_v9.1_LINUX.AppImage
+            AudioClass_v9.2.3_LINUX.tar.xz
+            AudioClass_v9.2.3_LINUX_part_*
+            AudioClass_v9.2.3_LINUX.AppImage
             releases/AudioClass_*.deb
           if-no-files-found: error
 
@@ -248,8 +248,8 @@ jobs:
             '    <key>CFBundleName</key><string>AudioClass</string>' \
             '    <key>CFBundleDisplayName</key><string>AudioClass</string>' \
             '    <key>CFBundleIdentifier</key><string>com.audioclass.app</string>' \
-            '    <key>CFBundleVersion</key><string>9.1.0</string>' \
-            '    <key>CFBundleShortVersionString</key><string>9.1.0</string>' \
+            '    <key>CFBundleVersion</key><string>9.2.3</string>' \
+            '    <key>CFBundleShortVersionString</key><string>9.2.3</string>' \
             '    <key>CFBundlePackageType</key><string>APPL</string>' \
             '    <key>CFBundleExecutable</key><string>AudioClass</string>' \
             '    <key>NSHighResolutionCapable</key><true/>' \
@@ -335,25 +335,25 @@ jobs:
       - name: Empaquetar zip macOS + .dmg
         run: |
           # Zip con ejecutable onefile (para usuarios que prefieren CLI)
-          zip -j AudioClass_v9.1_MACOS.zip dist_onefile/AudioClass \
+          zip -j AudioClass_v9.2.3_MACOS.zip dist_onefile/AudioClass \
             LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md
           # .app bundle en zip (para usuarios que prefieren doble clic)
           if [ -d "dist/AudioClass.app" ]; then
-            zip -r AudioClass_v9.1_MACOS_APP.zip dist/AudioClass.app \
+            zip -r AudioClass_v9.2.3_MACOS_APP.zip dist/AudioClass.app \
               LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md
             echo "=== .app bundle zip creado ==="
           fi
           # .dmg (instalador nativo macOS)
           if command -v hdiutil &>/dev/null && [ -d "dist/AudioClass.app" ]; then
-            hdiutil create -volname "AudioClass" -srcfolder dist/AudioClass.app -ov -format UDZO AudioClass_v9.1_MACOS.dmg 2>/dev/null || true
+            hdiutil create -volname "AudioClass" -srcfolder dist/AudioClass.app -ov -format UDZO AudioClass_v9.2.3_MACOS.dmg 2>/dev/null || true
             echo "=== .dmg creado ==="
           fi
-          ls -lh AudioClass_v9.1_MACOS*.zip AudioClass_v9.1_MACOS*.dmg 2>/dev/null
+          ls -lh AudioClass_v9.2.3_MACOS*.zip AudioClass_v9.2.3_MACOS*.dmg 2>/dev/null
       - name: Subir artifacts macOS
         uses: actions/upload-artifact@v4
         with:
           name: audioclass-macos
-          path: AudioClass_v9.1_MACOS.zip
+          path: AudioClass_v9.2.3_MACOS.zip
           if-no-files-found: error
 
   # -- PUBLICAR RELEASE --
@@ -436,7 +436,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ZIP=$(find artifacts/ -name 'AudioClass_v9.1_COMPLETA.zip' | head -1)
+          ZIP=$(find artifacts/ -name 'AudioClass_v9.2.3_COMPLETA.zip' | head -1)
           echo "Uploading $ZIP ($(du -h "$ZIP" | cut -f1))"
           gh release upload "${{ github.ref_name }}" "$ZIP" --clobber
       - name: Upload Windows installer
@@ -457,7 +457,7 @@ jobs:
         run: |
           set -x
           # Check if split parts exist
-          PARTS=$(find artifacts/ -name 'AudioClass_v9.1_LINUX_part_*' | sort)
+          PARTS=$(find artifacts/ -name 'AudioClass_v9.2.3_LINUX_part_*' | sort)
           if [ -n "$PARTS" ]; then
             echo "Uploading split parts:"
             echo "$PARTS"
@@ -474,7 +474,7 @@ jobs:
             fi
           else
             # Single tar.xz file
-            FILE=$(find artifacts/ -name 'AudioClass_v9.1_LINUX.tar.xz' | head -1)
+            FILE=$(find artifacts/ -name 'AudioClass_v9.2.3_LINUX.tar.xz' | head -1)
             echo "Uploading $FILE ($(du -h "$FILE" | cut -f1))"
             UPLOADED=0
             for attempt in 1 2 3; do
@@ -506,19 +506,19 @@ jobs:
         run: |
           set -x
           # Zip con ejecutable onefile
-          ZIP=$(find artifacts/ -name 'AudioClass_v9.1_MACOS.zip' | head -1)
+          ZIP=$(find artifacts/ -name 'AudioClass_v9.2.3_MACOS.zip' | head -1)
           if [ -n "$ZIP" ]; then
             echo "Uploading $ZIP ($(du -h "$ZIP" | cut -f1))"
             gh release upload "${{ github.ref_name }}" "$ZIP" --clobber
           fi
           # .app bundle zip
-          APPZIP=$(find artifacts/ -name 'AudioClass_v9.1_MACOS_APP.zip' | head -1)
+          APPZIP=$(find artifacts/ -name 'AudioClass_v9.2.3_MACOS_APP.zip' | head -1)
           if [ -n "$APPZIP" ]; then
             echo "Uploading $APPZIP ($(du -h "$APPZIP" | cut -f1))"
             gh release upload "${{ github.ref_name }}" "$APPZIP" --clobber
           fi
           # .dmg
-          DMG=$(find artifacts/ -name 'AudioClass_v9.1_MACOS.dmg' | head -1)
+          DMG=$(find artifacts/ -name 'AudioClass_v9.2.3_MACOS.dmg' | head -1)
           if [ -n "$DMG" ]; then
             echo "Uploading $DMG ($(du -h "$DMG" | cut -f1))"
             gh release upload "${{ github.ref_name }}" "$DMG" --clobber
@@ -528,13 +528,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # AppImage
-          APPIMAGE=$(find artifacts/ -name 'AudioClass_v9.1_LINUX.AppImage' | head -1)
+          APPIMAGE=$(find artifacts/ -name 'AudioClass_v9.2.3_LINUX.AppImage' | head -1)
           if [ -n "$APPIMAGE" ]; then
             echo "Uploading AppImage: $APPIMAGE"
             gh release upload "${{ github.ref_name }}" "$APPIMAGE" --clobber
           fi
           # .zsync (para AppImageUpdate - actualización diferencial)
-          ZSYNC=$(find artifacts/ -name 'AudioClass_v9.1_LINUX.AppImage.zsync' | head -1)
+          ZSYNC=$(find artifacts/ -name 'AudioClass_v9.2.3_LINUX.AppImage.zsync' | head -1)
           if [ -n "$ZSYNC" ]; then
             echo "Uploading .zsync: $ZSYNC"
             gh release upload "${{ github.ref_name }}" "$ZSYNC" --clobber

@@ -14,7 +14,7 @@ set -euo pipefail
 
 # ── Configuración ────────────────────────────────────────────────────────────
 APP_NAME="AudioClass"
-APP_VERSION="9.1.0"
+APP_VERSION="$(python3 -c 'from audioclass_version import VERSION; print(VERSION)' 2>/dev/null || echo "0.0.0")"
 INSTALL_DIR="$HOME/.local/share/audioclass"
 VENV_DIR="$INSTALL_DIR/audioclass_env"
 BIN_DIR="$HOME/.local/bin"

@@ -10,10 +10,11 @@
 #
 set -euo pipefail
 
-echo "=== AudioClass v9.1 — Build macOS .app bundle ==="
+echo "=== AudioClass — Build macOS .app bundle ==="
 
 PY="$(command -v python3 || command -v python)"
 echo "Python: $PY ($($PY --version 2>&1))"
+APP_VERSION="$($PY -c 'from audioclass_version import VERSION; print(VERSION)' 2>/dev/null || echo "0.0.0")"
 
 # Dependencias
 $PY -m pip install --break-system-packages --quiet -r requirements_v91.txt pyinstaller
@@ -94,9 +95,9 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
     <key>CFBundleIdentifier</key>
     <string>com.audioclass.app</string>
     <key>CFBundleVersion</key>
-    <string>9.1.0</string>
+    <string>{{VERSION}}</string>
     <key>CFBundleShortVersionString</key>
-    <string>9.1.0</string>
+    <string>{{VERSION}}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleExecutable</key>
@@ -116,6 +117,7 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
 </dict>
 </plist>
 PLIST
+sed -i.bak "s/{{VERSION}}/${APP_VERSION}/g" "$APP/Contents/Info.plist" && rm -f "$APP/Contents/Info.plist.bak"
 
 # Copiar documentos legales
 for doc in LEEME.txt LICENCIA.txt EULA.txt AVISO_DE_PRIVACIDAD.txt TERCEROS_Y_LICENCIAS.md; do
@@ -140,7 +142,7 @@ fi
 if command -v hdiutil &>/dev/null; then
     echo ""
     echo "Creando .dmg para distribución..."
-    DMG="AudioClass_v9.1_MACOS.dmg"
+    DMG="AudioClass_v${APP_VERSION}_MACOS.dmg"
     hdiutil create -volname "AudioClass" -srcfolder "$APP" -ov -format UDZO "$DMG" 2>/dev/null
     if [ -f "$DMG" ]; then
         echo "=== DMG creado: $DMG ($(du -sh "$DMG" | cut -f1)) ==="

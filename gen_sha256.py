@@ -13,6 +13,8 @@ import hashlib
 import os
 import sys
 
+from audioclass_version import VERSION
+
 SEARCH_DIRS = ["dist", "dist_onefile", "."]
 EXTENSIONS = (".exe", ".AppImage")
 
@@ -64,9 +66,9 @@ def main():
 
     out_path = "SHA256SUMS.txt"
     with open(out_path, "w") as f:
-        f.write("# SHA-256 checksums de AudioClass v9.1\n")
+        f.write(f"# SHA-256 checksums de AudioClass v{VERSION}\n")
         f.write("# Verifica: sha256sum -c SHA256SUMS.txt\n")
-        f.write('# O manualmente: sha256sum "AudioClass COMPLETA v9.1.exe"\n\n')
+        f.write(f'# O manualmente: sha256sum "AudioClass COMPLETA v{VERSION}.exe"\n\n')
         f.write("\n".join(lines) + "\n")
 
     print(f"\nGenerado: {out_path} ({len(lines)} archivos)")
